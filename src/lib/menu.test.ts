@@ -12,6 +12,8 @@ import {
   reviewForRecipes,
   slotDish,
   slotRow,
+  nextSlotKey,
+  previousSlotKey,
   takeOutOps,
   thawReminders,
   weekRecipeIds,
@@ -153,6 +155,30 @@ describe('revisión y lista', () => {
     d = applyOps(d, removeRecipeFromList(d, 'b', ctx.now()));
     expect(d.items.find((i) => i.product_id === 'ceb')?.qty).toBe(2);
     expect(d.items.find((i) => i.product_id === 'pat')).toBeUndefined();
+  });
+});
+
+describe('desayunos', () => {
+  it('el desayuno solo usa recetas de desayuno y se puede repetir; comidas y cenas no usan desayunos ni extras', () => {
+    const d = {
+      ...base(),
+      recipes: [R('t', 'Tostada', { tags: ['desayuno', 'cena'] }), R('g', 'Gachas', { tags: ['desayuno'] }), R('a', 'Arroz', { tags: ['extra'] }), R('p', 'Pasta')],
+    };
+    const rows = proposeWeek(d, '2026-11-30', ctx, () => 0, '2026-11-27').map((o) => (o as { row: MenuSlot }).row);
+    const breakfasts = rows.filter((r) => r.meal === 'desayuno');
+    expect(breakfasts).toHaveLength(5);
+    expect(new Set(breakfasts.map((r) => r.recipe_id))).toEqual(new Set(['t', 'g']));
+    const meals = rows.filter((r) => r.meal !== 'desayuno').map((r) => r.recipe_id);
+    expect(meals.includes('g') || meals.includes('a')).toBe(false);
+  });
+  it('sin recetas de desayuno, el hueco queda libre y se siguen proponiendo comidas y cenas', () => {
+    const rows = proposeWeek({ ...base(), recipes: [R('p', 'Pasta'), R('q', 'Pescado')] }, '2026-11-30', ctx, () => 0, '2026-11-27').map((o) => (o as { row: MenuSlot }).row);
+    expect(rows.some((r) => r.meal === 'desayuno')).toBe(false);
+    expect(rows).toHaveLength(10);
+  });
+  it('las sobras no pasan al desayuno', () => {
+    expect(nextSlotKey(0, 'cena')).toEqual({ day: 1, meal: 'comida' });
+    expect(previousSlotKey(1, 'desayuno')).toBeNull();
   });
 });
 

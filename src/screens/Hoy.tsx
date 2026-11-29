@@ -55,8 +55,8 @@ export function Hoy({
   const thaw = thawReminders(state.data);
   const trip = soonTrip(state.data, today);
   const tripP = trip ? tripProgress(state.data, trip.id) : null;
-  const [rejected, setRejected] = useState<Record<Meal, Set<string>>>({ comida: new Set(), cena: new Set() });
-  const [proposed, setProposed] = useState<Record<Meal, string | null>>({ comida: null, cena: null });
+  const [rejected, setRejected] = useState<Record<Meal, Set<string>>>({ desayuno: new Set(), comida: new Set(), cena: new Set() });
+  const [proposed, setProposed] = useState<Record<Meal, string | null>>({ desayuno: null, comida: null, cena: null });
 
   function propose(meal: Meal) {
     const current = proposed[meal];
@@ -107,9 +107,9 @@ export function Hoy({
             </div>
           ) : (
             <ul className="menu-list">
-              {(['comida', 'cena'] as Meal[]).map((meal) => {
+              {(['desayuno', 'comida', 'cena'] as Meal[]).map((meal) => {
                 const dish = menu[meal];
-                const label = meal === 'comida' ? 'Comida' : 'Cena';
+                const label = meal === 'desayuno' ? 'Desayuno' : meal === 'comida' ? 'Comida' : 'Cena';
                 return (
                   <li key={meal}>
                     <div className="item">

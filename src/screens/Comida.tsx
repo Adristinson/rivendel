@@ -216,7 +216,7 @@ function MenuView({
                 const incomplete = dish?.recipe && !dish.leftover && isIncomplete(data, dish.recipe.id);
                 return (
                   <button key={meal} className={`slot${dish ? '' : ' empty'}`} onClick={() => setSlot({ day, meal })}>
-                    <span className="slot-meal">{meal === 'comida' ? 'Comida' : 'Cena'}</span>
+                    <span className="slot-meal">{meal === 'desayuno' ? 'Desayuno' : meal === 'comida' ? 'Comida' : 'Cena'}</span>
                     <span className="slot-dish">{dish ? dish.recipe?.name ?? dish.text : '+ Elegir'}</span>
                     {dish?.leftover && <span className="slot-tag">sobras</span>}
                     {dish?.freezer && !dish.leftover && <span className="slot-tag ice">congelador</span>}
@@ -986,8 +986,15 @@ export function todayMenu(data: Data) {
   const now = new Date();
   const day = (now.getDay() + 6) % 7;
   const week = weekStartOf(now);
-  if (day > 4) return { week, day, weekend: true, comida: null, cena: null };
-  return { week, day, weekend: false, comida: slotDish(data, week, day, 'comida'), cena: slotDish(data, week, day, 'cena') };
+  if (day > 4) return { week, day, weekend: true, desayuno: null, comida: null, cena: null };
+  return {
+    week,
+    day,
+    weekend: false,
+    desayuno: slotDish(data, week, day, 'desayuno'),
+    comida: slotDish(data, week, day, 'comida'),
+    cena: slotDish(data, week, day, 'cena'),
+  };
 }
 
 export function proposeTodayOps(data: Data, ctx: Ctx, meal: Meal, exclude: Set<string>): { ops: Op[]; recipe?: Recipe } {

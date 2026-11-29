@@ -197,7 +197,8 @@ export function isIncomplete(data: Data, recipeId: string): boolean {
 
 export const DAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 export const WEEKDAYS = [0, 1, 2, 3, 4];
-export const MEALS: Meal[] = ['comida', 'cena'];
+export const MEALS: Meal[] = ['desayuno', 'comida', 'cena'];
+export const MEAL_LABEL: Record<Meal, string> = { desayuno: 'Desayuno', comida: 'Comida', cena: 'Cena' };
 
 function pad(n: number) {
   return String(n).padStart(2, '0');
@@ -248,12 +249,14 @@ export function getWeek(data: Data, week: string) {
 
 /** Hueco anterior en orden (lunes comida, lunes cena, martes comida…). */
 export function previousSlotKey(day: number, meal: Meal): { day: number; meal: Meal } | null {
+  if (meal === 'desayuno') return null; // las sobras van de comida a cena y de cena a la comida siguiente
   if (meal === 'cena') return { day, meal: 'comida' };
   if (day === 0) return null;
   return { day: day - 1, meal: 'cena' };
 }
 
 export function nextSlotKey(day: number, meal: Meal): { day: number; meal: Meal } | null {
+  if (meal === 'desayuno') return null;
   if (meal === 'comida') return { day, meal: 'cena' };
   if (day >= 4) return null;
   return { day: day + 1, meal: 'comida' };
@@ -326,18 +329,19 @@ export function scoreRecipe(r: Recipe, last: Map<string, string>, opts: ProposeO
   return score + (opts.random ?? Math.random)() * 2.5;
 }
 
-/** Desayunos, meriendas y acompañamientos no se proponen como comida o cena (salvo que lo digan sus etiquetas). */
+/** Desayunos y acompañamientos no se proponen como comida o cena (salvo que lo digan sus etiquetas). */
 export function isNotMeal(r: Recipe): boolean {
-  return r.tags.includes('desayuno') && !r.tags.includes('comida') && !r.tags.includes('cena');
+  return (r.tags.includes('desayuno') || r.tags.includes('extra')) && !r.tags.includes('comida') && !r.tags.includes('cena');
 }
 
 /** Elige una receta del recetario para un hueco. */
 export function proposeRecipe(data: Data, opts: ProposeOpts = {}): Recipe | undefined {
   const last = lastEaten(data);
   const other: Meal | undefined = opts.meal === 'comida' ? 'cena' : opts.meal === 'cena' ? 'comida' : undefined;
-  let pool = data.recipes.filter(
-    (r) => !(other && r.tags.includes(other) && !r.tags.includes(opts.meal!)) && !isNotMeal(r),
-  );
+  let pool =
+    opts.meal === 'desayuno'
+      ? data.recipes.filter((r) => r.tags.includes('desayuno')) // para el desayuno, solo lo marcado como desayuno
+      : data.recipes.filter((r) => !(other && r.tags.includes(other) && !r.tags.includes(opts.meal!)) && !isNotMeal(r));
   const fresh = pool.filter((r) => !opts.exclude?.has(r.id));
   if (fresh.length > 0) pool = fresh;
   if (pool.length === 0) return undefined;
@@ -398,6 +402,13 @@ export function proposeWeek(data: Data, week: string, ctx: Ctx, random?: () => n
     for (const meal of MEALS) {
       const s = getSlot(data, week, day, meal);
       if (s && (s.recipe_id || s.text || s.leftover)) continue;
+      if (meal === 'desayuno') {
+        // Los desayunos se pueden repetir en la semana; si no hay ninguno marcado, el hueco se queda libre.
+        const used = new Set(ops.map((o) => (o.kind === 'upsertRow' && o.table === 'menu_slots' ? (o.row as MenuSlot).recipe_id : null)).filter(Boolean) as string[]);
+        const r = proposeRecipe(data, { meal, exclude: used, random });
+        if (r) ops.push({ kind: 'upsertRow', table: 'menu_slots', row: slotRow(ctx, week, day, meal, { recipe_id: r.id }) });
+        continue;
+      }
       const f = fromFreezer.shift();
       if (f) {
         ops.push({ kind: 'upsertRow', table: 'menu_slots', row: slotRow(ctx, week, day, meal, freezerSlotPatch(f)) });
@@ -545,5 +556,6 @@ export const TAGS: { id: string; label: string }[] = [
   { id: 'rapida', label: 'Rápida' },
   { id: 'batch', label: 'Batch cooking' },
   { id: 'lorenzo', label: 'Le gusta a Lorenzo' },
-  { id: 'desayuno', label: 'Desayuno o extra' },
+  { id: 'desayuno', label: 'Desayuno' },
+  { id: 'extra', label: 'Acompañamiento o extra' },
 ];

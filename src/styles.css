@@ -166,12 +166,12 @@ button { cursor: pointer; }
 .day { display: flex; flex-direction: column; gap: 8px; }
 .day-title { margin: 0; font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
 .today { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; background: var(--brand); color: #fff; padding: 2px 8px; border-radius: 999px; }
-.slots { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.slot { min-height: 76px; border: 1px solid var(--line); background: var(--card); border-radius: 14px; padding: 10px 12px; text-align: left; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.slots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.slot { min-height: 76px; border: 1px solid var(--line); background: var(--card); border-radius: 14px; padding: 9px 9px; text-align: left; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
 .slot.empty { border-style: dashed; background: transparent; }
 .slot.empty .slot-dish { color: var(--brand); font-weight: 600; }
-.slot-meal { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
-.slot-dish { font-size: 15px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.slot-meal { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.slot-dish { font-size: 14px; hyphens: auto; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
 .slot-tag { font-size: 11px; font-weight: 700; background: #E1ECFB; color: #1D4E8F; padding: 2px 7px; border-radius: 999px; }
 .slot-tag.warn { background: var(--menu-bg); color: var(--menu-fg); }
 .hint-card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; font-size: 15px; line-height: 1.5; color: var(--ink); display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }

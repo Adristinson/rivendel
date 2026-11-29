@@ -75,7 +75,7 @@ export interface MenuWeek {
   approved_at: string | null;
 }
 
-export type Meal = 'comida' | 'cena';
+export type Meal = 'desayuno' | 'comida' | 'cena';
 
 export interface MenuSlot {
   household_id: string;
