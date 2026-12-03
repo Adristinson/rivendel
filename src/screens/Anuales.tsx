@@ -3,7 +3,7 @@ import type { Store, StoreState } from '../lib/store';
 import type { Ctx } from '../lib/logic';
 import type { Op, Repeat, Todo } from '../lib/types';
 import { fmtEuro, nameOf, otherMember, parseAmount } from '../lib/accounts';
-import { annualTotal, complete, dueLabel, dueToday, fmtDay, lastDone, PAY_NOTICE_DAYS, payments } from '../lib/todos';
+import { annualTotal, complete, dueLabel, dueToday, effectiveDue, fmtDay, lastDone, monthlyTotal, PAY_NOTICE_DAYS, payments } from '../lib/todos';
 import { isoDate } from '../lib/menu';
 import { Sheet } from './Comida';
 
@@ -16,7 +16,7 @@ export function FinanzasTabs({ sub, setSub, dueSoon }: { sub: FinanzasSub; setSu
         Cuentas claras
       </button>
       <button role="tab" aria-pressed={sub === 'anuales'} aria-selected={sub === 'anuales'} onClick={() => setSub('anuales')}>
-        Gastos anuales
+        Gastos fijos
         {dueSoon > 0 && <span className="tab-count">{dueSoon}</span>}
       </button>
     </div>
@@ -24,18 +24,26 @@ export function FinanzasTabs({ sub, setSub, dueSoon }: { sub: FinanzasSub; setSu
 }
 
 const PAY_REPEATS: { id: Repeat | null; label: string }[] = [
-  { id: 'anual', label: 'Cada año' },
-  { id: 'semestral', label: 'Cada 6 meses' },
-  { id: 'trimestral', label: 'Cada 3 meses' },
   { id: 'mensual', label: 'Cada mes' },
+  { id: 'trimestral', label: 'Cada 3 meses' },
+  { id: 'semestral', label: 'Cada 6 meses' },
+  { id: 'anual', label: 'Cada año' },
+  { id: 'quincenal', label: 'Cada 2 semanas' },
   { id: null, label: 'Una vez' },
 ];
+
+const isMonthly = (t: Todo) => t.repeat === 'mensual' || t.repeat === 'quincenal' || t.repeat === 'semanal';
 
 export function Anuales({ store, state, ctx, tabs }: { store: Store; state: StoreState; ctx: Ctx; tabs: React.ReactNode }) {
   const { data } = state;
   const today = isoDate(new Date());
-  const list = payments(data.todos);
+  const list = payments(data.todos, today);
   const total = annualTotal(data.todos);
+  const month = monthlyTotal(data.todos);
+  const groups = [
+    { title: 'Cada mes', rows: list.filter(isMonthly) },
+    { title: 'Anuales y otros', rows: list.filter((t) => !isMonthly(t)) },
+  ].filter((g) => g.rows.length > 0);
   const [editing, setEditing] = useState<Todo | null>(null);
   const [paying, setPaying] = useState<Todo | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -49,13 +57,14 @@ export function Anuales({ store, state, ctx, tabs }: { store: Store; state: Stor
       text: '',
       note: null,
       due: null,
-      repeat: 'anual',
+      repeat: 'mensual',
       tags: [],
       done: false,
       done_at: null,
       done_log: [],
       amount: null,
-      notify: true,
+      notify: false,
+      autopay: true,
       created_by: ctx.by,
       created_at: now,
       updated_at: now,
@@ -66,13 +75,16 @@ export function Anuales({ store, state, ctx, tabs }: { store: Store; state: Stor
     <div className="screen">
       <header className="band">
         <div>
-          <div className="band-kicker">Finanzas · gastos anuales</div>
-          <h1 style={{ fontSize: 26 }}>{total > 0 ? `${fmtEuro(total)} al año` : 'Gastos anuales'}</h1>
+          <div className="band-kicker">
+            Finanzas · gastos fijos
+            {total > 0 ? ` · ${fmtEuro(total)} al año` : ''}
+          </div>
+          <h1 style={{ fontSize: 26 }}>{total > 0 ? `${fmtEuro(month)} al mes` : 'Gastos fijos'}</h1>
         </div>
         {tabs}
         <div className="menu-actions">
           <button className="add-big" onClick={() => setEditing(newPayment())}>
-            + Añadir gasto anual
+            + Añadir gasto fijo
           </button>
         </div>
       </header>
@@ -80,49 +92,62 @@ export function Anuales({ store, state, ctx, tabs }: { store: Store; state: Stor
       <div className="scroll">
         {list.length === 0 ? (
           <div className="empty">
-            <strong>Sin gastos anuales todavía</strong>
-            Apunta el IBI, el seguro del coche, el de casa, la ITV… con su importe y su fecha. Una semana antes aparecen en Hoy y os llega un aviso al
-            móvil.
+            <strong>Sin gastos fijos todavía</strong>
+            Apunta lo que pagáis cada mes (hipoteca, luz, guardería, suscripciones) y cada año (IBI, seguros, ITV) con su importe. Lo domiciliado se cobra solo;
+            lo que hay que pagar a mano sale en Hoy una semana antes y os avisa al móvil.
           </div>
         ) : (
-          <ul className="card">
-            {list.map((t) => {
-              const d = dueLabel(t.due, today);
-              const rep = PAY_REPEATS.find((r) => r.id === t.repeat)?.label ?? 'Una vez';
-              const last = lastDone(t);
-              const soon = !!t.due && dueToday([t], today).length > 0;
-              return (
-                <li key={t.id}>
-                  <div className="row">
-                    <button className="row-main" onClick={() => setEditing(t)} aria-label={`Editar ${t.text}`}>
-                      <span className="ledger-icon">€</span>
-                      <span className="row-text">
-                        <span className="row-name">{t.text}</span>
-                        <span className="row-meta">
-                          {rep}
-                          {t.due ? ` · ${fmtDay(t.due, t.due.slice(0, 4) !== today.slice(0, 4))}` : ' · sin fecha'}
-                          {last ? ` · pagado ${fmtDay(last)}` : ''}
-                        </span>
-                      </span>
-                      <span style={{ textAlign: 'right' }}>
-                        <span style={{ fontWeight: 700, display: 'block' }}>{t.amount != null ? fmtEuro(t.amount) : '—'}</span>
-                        {d && <span className={`due ${d.tone}`}>{d.text}</span>}
-                      </span>
-                    </button>
-                    {soon && (
-                      <button className="secondary" style={{ height: 36, padding: '0 12px', width: 'auto', marginRight: 8 }} onClick={() => setPaying(t)}>
-                        Pagado
-                      </button>
-                    )}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+          <>
+            {groups.map((g) => (
+              <section className="group" key={g.title}>
+                <div className="section-head">
+                  <span className="small" style={{ fontWeight: 700 }}>
+                    {g.title}
+                  </span>
+                </div>
+                <ul className="card">
+                  {g.rows.map((t) => {
+                    const due = effectiveDue(t, today);
+                    const d = t.autopay ? null : dueLabel(due, today);
+                    const rep = PAY_REPEATS.find((r) => r.id === t.repeat)?.label ?? 'Una vez';
+                    const last = lastDone(t);
+                    const soon = !t.autopay && !!t.due && dueToday([t], today).length > 0;
+                    return (
+                      <li key={t.id}>
+                        <div className="row">
+                          <button className="row-main" onClick={() => setEditing(t)} aria-label={`Editar ${t.text}`}>
+                            <span className="ledger-icon">€</span>
+                            <span className="row-text">
+                              <span className="row-name">{t.text}</span>
+                              <span className="row-meta">
+                                {rep}
+                                {t.autopay ? ' · domiciliado' : ''}
+                                {due ? ` · ${t.autopay ? 'próximo ' : ''}${fmtDay(due, due.slice(0, 4) !== today.slice(0, 4))}` : ' · sin fecha'}
+                                {!t.autopay && last ? ` · pagado ${fmtDay(last)}` : ''}
+                              </span>
+                            </span>
+                            <span style={{ textAlign: 'right' }}>
+                              <span style={{ fontWeight: 700, display: 'block' }}>{t.amount != null ? fmtEuro(t.amount) : '—'}</span>
+                              {d && <span className={`due ${d.tone}`}>{d.text}</span>}
+                            </span>
+                          </button>
+                          {soon && (
+                            <button className="secondary" style={{ height: 36, padding: '0 12px', width: 'auto', marginRight: 8 }} onClick={() => setPaying(t)}>
+                              Pagado
+                            </button>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            ))}
+          </>
         )}
         {list.length > 0 && (
           <p className="small">
-            Salen en Hoy {PAY_NOTICE_DAYS} días antes y se quedan hasta marcarlos como pagados. Al pagarlo, la fecha pasa al año (o periodo) siguiente.
+            Lo domiciliado avanza solo de fecha. Lo que se paga a mano sale en Hoy {PAY_NOTICE_DAYS} días antes y se queda hasta marcarlo como pagado.
           </p>
         )}
       </div>
@@ -150,9 +175,7 @@ export function Anuales({ store, state, ctx, tabs }: { store: Store; state: Stor
 
       {paying && (
         <Sheet title={`Pagar: ${paying.text}`} close={() => setPaying(null)}>
-          <p className="note">
-            {paying.amount != null ? `${fmtEuro(paying.amount)}. ` : ''}¿Lo apunto también en cuentas claras para repartirlo a medias?
-          </p>
+          <p className="note">{paying.amount != null ? `${fmtEuro(paying.amount)}. ` : ''}¿Lo apunto también en cuentas claras para repartirlo a medias?</p>
           {(() => {
             const me = ctx.userId ?? '';
             const other = otherMember(data, me);
@@ -237,18 +260,18 @@ function PaymentSheet({
   const valid = t.text.trim() && t.due && (!amount.trim() || parsed != null);
   const log = [...(t.done_log ?? [])].reverse();
   return (
-    <Sheet title={isNew ? 'Nuevo gasto anual' : 'Gasto anual'} close={close}>
+    <Sheet title={isNew ? 'Nuevo gasto fijo' : 'Gasto fijo'} close={close}>
       <div className="form">
         <label>
           Qué es
-          <input value={t.text} placeholder="IBI, seguro del coche…" onChange={(e) => setT({ ...t, text: e.target.value })} />
+          <input value={t.text} placeholder="Hipoteca, luz, IBI, seguro del coche…" onChange={(e) => setT({ ...t, text: e.target.value })} />
         </label>
         <label>
           Importe (€)
           <input inputMode="decimal" value={amount} placeholder="Opcional" onChange={(e) => setAmount(e.target.value)} />
         </label>
         <label>
-          Próximo pago
+          {t.autopay ? 'Próximo cargo' : 'Próximo pago'}
           <input type="date" value={t.due ?? ''} onChange={(e) => setT({ ...t, due: e.target.value || null })} />
         </label>
         <div className="label">Se repite</div>
@@ -261,26 +284,45 @@ function PaymentSheet({
         </div>
         <label>
           Nota
-          <input value={t.note ?? ''} placeholder="Opcional: domiciliado, nº de póliza…" onChange={(e) => setT({ ...t, note: e.target.value || null })} />
+          <input value={t.note ?? ''} placeholder="Opcional: banco, nº de póliza…" onChange={(e) => setT({ ...t, note: e.target.value || null })} />
         </label>
-        <button type="button" className="toggle-row" role="switch" aria-checked={!!t.notify} onClick={() => setT({ ...t, notify: !t.notify })}>
+        <button
+          type="button"
+          className="toggle-row"
+          role="switch"
+          aria-checked={!!t.autopay}
+          onClick={() => setT({ ...t, autopay: !t.autopay, notify: t.autopay ? true : false })}
+        >
           <span style={{ flex: 1, textAlign: 'left' }}>
-            Avisar al móvil
+            Domiciliado
             <span className="small" style={{ display: 'block', fontWeight: 400 }}>
-              Una semana antes y el mismo día
+              Se cobra solo: no sale en Hoy ni avisa
             </span>
           </span>
-          <span className={`switch${t.notify ? ' on' : ''}`} aria-hidden />
+          <span className={`switch${t.autopay ? ' on' : ''}`} aria-hidden />
         </button>
+        {!t.autopay && (
+          <button type="button" className="toggle-row" role="switch" aria-checked={!!t.notify} onClick={() => setT({ ...t, notify: !t.notify })}>
+            <span style={{ flex: 1, textAlign: 'left' }}>
+              Avisar al móvil
+              <span className="small" style={{ display: 'block', fontWeight: 400 }}>
+                Una semana antes y el mismo día
+              </span>
+            </span>
+            <span className={`switch${t.notify ? ' on' : ''}`} aria-hidden />
+          </button>
+        )}
         {log.length > 0 && <p className="small">Pagado: {log.map((d) => fmtDay(d, true)).join(' · ')}</p>}
         <button className="primary" disabled={!valid} onClick={() => save({ ...t, text: t.text.trim(), amount: parsed })}>
           Guardar
         </button>
         {!isNew && (
           <>
-            <button className="secondary" onClick={pay}>
-              Marcar como pagado
-            </button>
+            {!t.autopay && (
+              <button className="secondary" onClick={pay}>
+                Marcar como pagado
+              </button>
+            )}
             <button className="link-btn" style={{ color: '#B3261E' }} onClick={remove}>
               Borrar este gasto
             </button>

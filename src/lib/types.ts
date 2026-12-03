@@ -122,6 +122,7 @@ export interface Todo {
   done_log?: string[]; // fechas (YYYY-MM-DD) en que se hizo, para tareas que se repiten
   amount?: number | null; // gastos anuales (lista 'pagos')
   notify?: boolean; // aviso al móvil el día que toca
+  autopay?: boolean; // gasto fijo domiciliado: se cobra solo
   created_by: string | null;
   created_at: string;
   updated_at: string;
@@ -193,6 +194,25 @@ export interface Place {
   updated_at: string;
 }
 
+export type PlanKind = 'parque' | 'actividad' | 'comer' | 'excursion' | 'casa';
+
+export interface Plan {
+  id: string;
+  household_id: string;
+  name: string;
+  kind: PlanKind;
+  tags: string[]; // 'sol' | 'lluvia'
+  place: string | null;
+  lat: number | null;
+  lng: number | null;
+  note: string | null;
+  favorite: boolean;
+  done_log: string[]; // días en que fuisteis
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface Data {
   categories: Category[];
   products: Product[];
@@ -209,10 +229,11 @@ export interface Data {
   trips: Trip[];
   tripItems: TripItem[];
   places: Place[];
+  plans: Plan[];
 }
 
-export type Table = 'recipes' | 'recipe_ingredients' | 'menu_weeks' | 'menu_slots' | 'ledger' | 'todos' | 'freezer' | 'pack_template' | 'trips' | 'trip_items' | 'places';
-export type Row = Recipe | Ingredient | MenuWeek | MenuSlot | LedgerEntry | Todo | FreezerItem | PackTemplateItem | Trip | TripItem | Place;
+export type Table = 'recipes' | 'recipe_ingredients' | 'menu_weeks' | 'menu_slots' | 'ledger' | 'todos' | 'freezer' | 'pack_template' | 'trips' | 'trip_items' | 'places' | 'plans';
+export type Row = Recipe | Ingredient | MenuWeek | MenuSlot | LedgerEntry | Todo | FreezerItem | PackTemplateItem | Trip | TripItem | Place | Plan;
 
 /** Cambios que se aplican al momento en el móvil y se envían a Supabase cuando hay conexión. */
 export type Op =

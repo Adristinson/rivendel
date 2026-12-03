@@ -7,9 +7,11 @@ import { isoDate } from '../lib/menu';
 import { Back, Check, Chevron, Plus, Trash } from '../icons';
 import { Sheet } from './Comida';
 
+import { Planes } from './Planes';
+
 const Mapa = lazy(() => import('./Mapa').then((m) => ({ default: m.Mapa })));
 
-type Sub = 'viajes' | 'mapa' | 'plantilla';
+type Sub = 'planes' | 'viajes' | 'mapa' | 'plantilla';
 
 function ViajesTabs({ sub, setSub }: { sub: Sub; setSub: (s: Sub) => void }) {
   const t = (id: Sub, label: string) => (
@@ -18,7 +20,8 @@ function ViajesTabs({ sub, setSub }: { sub: Sub; setSub: (s: Sub) => void }) {
     </button>
   );
   return (
-    <div className="tabs three" role="tablist">
+    <div className="tabs four-even" role="tablist">
+      {t('planes', 'Planes')}
       {t('viajes', 'Viajes')}
       {t('mapa', 'Mapa')}
       {t('plantilla', 'Maleta')}
@@ -35,7 +38,7 @@ const WHO_TONE: Record<PackWho, { bg: string; fg: string }> = {
 };
 
 export function Viajes({ store, state, ctx }: { store: Store; state: StoreState; ctx: Ctx }) {
-  const [sub, setSubRaw] = useState<Sub>(() => (localStorage.getItem('rivendel:viajes') as Sub) || 'viajes');
+  const [sub, setSubRaw] = useState<Sub>(() => (localStorage.getItem('rivendel:viajes') as Sub) || 'planes');
   const setSub = (x: Sub) => {
     setSubRaw(x);
     setTripId(null);
@@ -70,6 +73,7 @@ export function Viajes({ store, state, ctx }: { store: Store; state: StoreState;
         <Mapa store={store} state={state} ctx={ctx} tabs={tabs} fromTrip={toMap} clearFromTrip={() => setToMap(null)} />
       </Suspense>
     );
+  if (sub === 'planes') return <Planes store={store} state={state} ctx={ctx} tabs={tabs} />;
   if (sub === 'plantilla') return <TemplateScreen store={store} state={state} ctx={ctx} tabs={tabs} />;
   return <TripList store={store} state={state} ctx={ctx} open={setTripId} tabs={tabs} />;
 }

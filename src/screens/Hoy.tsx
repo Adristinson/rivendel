@@ -9,6 +9,7 @@ import { balance, fmtEuro, otherMember } from '../lib/accounts';
 import { complete, dueLabel, dueToday } from '../lib/todos';
 import { isoDate, takeOutOps, thawReminders } from '../lib/menu';
 import { soonTrip, tripProgress, tripWhen } from '../lib/trips';
+import { isWeekend, kindOf, lastLabel, suggestPlans } from '../lib/plans';
 import { Check, Gear } from '../icons';
 
 function saludo() {
@@ -29,6 +30,7 @@ export function Hoy({
   goAnuales,
   goViajes,
   goPendientes,
+  goPlanes,
   openSettings,
 }: {
   store: Store;
@@ -41,6 +43,7 @@ export function Hoy({
   goAnuales: () => void;
   goViajes: () => void;
   goPendientes: () => void;
+  goPlanes: () => void;
   openSettings: () => void;
 }) {
   const today = isoDate(new Date());
@@ -55,6 +58,10 @@ export function Hoy({
   const thaw = thawReminders(state.data);
   const trip = soonTrip(state.data, today);
   const tripP = trip ? tripProgress(state.data, trip.id) : null;
+  const [weather, setWeather] = useState<'sol' | 'lluvia' | undefined>(undefined);
+  const [planIdx, setPlanIdx] = useState(0);
+  const planIdeas = isWeekend() ? suggestPlans(state.data.plans, today, weather) : [];
+  const planPick = planIdeas.length ? planIdeas[planIdx % planIdeas.length] : null;
   const [rejected, setRejected] = useState<Record<Meal, Set<string>>>({ desayuno: new Set(), comida: new Set(), cena: new Set() });
   const [proposed, setProposed] = useState<Record<Meal, string | null>>({ desayuno: null, comida: null, cena: null });
 
@@ -166,6 +173,65 @@ export function Hoy({
           </section>
         )}
 
+        {isWeekend() && state.data.plans.length > 0 && (
+          <section className="group">
+            <h2 className="group-title" style={{ background: '#E4EFD9', color: '#35511F' }}>
+              Plan para el finde
+            </h2>
+            <ul className="menu-list">
+              <li>
+                {planPick ? (
+                  <button onClick={goPlanes}>
+                    <span style={{ flex: 1 }}>
+                      {kindOf(planPick.kind).emoji} {planPick.favorite ? '★ ' : ''}
+                      {planPick.name}
+                      <div className="sub">{[planPick.place, lastLabel(planPick, today)].filter(Boolean).join(' · ')}</div>
+                    </span>
+                    <Chevron />
+                  </button>
+                ) : (
+                  <button onClick={goPlanes}>
+                    <span style={{ flex: 1 }}>
+                      Nada para ese tiempo
+                      <div className="sub">Marca algún plan como «con lluvia» o «buen tiempo»</div>
+                    </span>
+                    <Chevron />
+                  </button>
+                )}
+              </li>
+            </ul>
+            <div style={{ display: 'flex', gap: 8 }}>
+              {(['sol', 'lluvia'] as const).map((w) => (
+                <button
+                  key={w}
+                  className="chip"
+                  aria-pressed={weather === w}
+                  style={
+                    weather === w
+                      ? { background: 'var(--brand)', color: '#fff' }
+                      : { background: 'var(--card)', color: 'var(--ink)', border: '1px solid var(--line)' }
+                  }
+                  onClick={() => {
+                    setWeather(weather === w ? undefined : w);
+                    setPlanIdx(0);
+                  }}
+                >
+                  {w === 'sol' ? '☀️ Hace bueno' : '🌧️ Llueve'}
+                </button>
+              ))}
+              {planIdeas.length > 1 && (
+                <button
+                  className="chip"
+                  style={{ background: 'var(--card)', color: 'var(--ink)', border: '1px solid var(--line)', marginLeft: 'auto' }}
+                  onClick={() => setPlanIdx(planIdx + 1)}
+                >
+                  Otro
+                </button>
+              )}
+            </div>
+          </section>
+        )}
+
         {trip && tripP && (
           <section className="group">
             <h2 className="group-title" style={{ background: '#ECE6FA', color: '#4B2E91' }}>
@@ -227,9 +293,7 @@ export function Hoy({
             <button onClick={goCompra}>
               <span style={{ flex: 1 }}>
                 Lista de la compra
-                <div className="sub">
-                  {total === 0 ? 'No falta nada' : `${total} por comprar · ${groups.map((g) => g.name.toLowerCase()).join(', ')}`}
-                </div>
+                <div className="sub">{total === 0 ? 'No falta nada' : `${total} por comprar · ${groups.map((g) => g.name.toLowerCase()).join(', ')}`}</div>
               </span>
               <Chevron />
             </button>
@@ -238,7 +302,7 @@ export function Hoy({
             <li>
               <button onClick={goCuentas}>
                 <span style={{ flex: 1 }}>
-                    Finanzas
+                  Finanzas
                   <div className="sub">
                     {Math.abs(bal) < 0.005
                       ? 'Estáis en paz'
@@ -258,8 +322,7 @@ export function Hoy({
                 <div className="sub">
                   {(() => {
                     const p = state.data.todos.filter((t) => !t.done && t.list !== 'ideas' && t.list !== 'pagos').length;
-                    const i = state.data.todos.filter((t) => !t.done && t.list === 'ideas').length;
-                    return `${p} pendiente${p === 1 ? '' : 's'} · ${i} idea${i === 1 ? '' : 's'} de planes`;
+                    return p === 0 ? 'Nada pendiente' : `${p} pendiente${p === 1 ? '' : 's'}`;
                   })()}
                 </div>
               </span>

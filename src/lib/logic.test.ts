@@ -41,6 +41,7 @@ function base(): Data {
     trips: [],
     tripItems: [],
     places: [],
+    plans: [],
   };
 }
 

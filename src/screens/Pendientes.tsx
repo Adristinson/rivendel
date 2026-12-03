@@ -191,7 +191,7 @@ export function Pendientes({
         )}
         {!back && <div className="band-kicker">Rivendel</div>}
         <h1 style={{ fontSize: back ? 26 : 28 }}>Pendientes</h1>
-        <div className="tabs four" role="tablist">
+        <div className="tabs three" role="tablist">
           {LISTS.map((l) => {
             const n = l.id === 'ideas' ? 0 : openOf(todos, l.id).length; // las ideas se guardan, no son pendientes
             return (

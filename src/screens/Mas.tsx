@@ -86,6 +86,7 @@ export function Mas({
       trips: state.data.trips,
       trip_items: state.data.tripItems,
       places: state.data.places,
+      plans: state.data.plans,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');

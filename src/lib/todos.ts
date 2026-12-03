@@ -4,7 +4,6 @@ import { isoDate, parseDate } from './menu';
 export const LISTS: { id: TodoList; label: string; hint: string }[] = [
   { id: 'casa', label: 'Casa', hint: 'Cosas por hacer: llamar al fontanero, cambiar sábanas…' },
   { id: 'comprar', label: 'Comprar', hint: 'Lo que no es del súper: pilas, zapatos de Lorenzo…' },
-  { id: 'ideas', label: 'Ideas', hint: 'Planes con Lorenzo para cuando no sepáis qué hacer.' },
 ];
 
 export const IDEA_TAGS = [
@@ -104,6 +103,7 @@ export function dueToday(todos: Todo[], today = isoDate(new Date())): Todo[] {
       (t) =>
         !t.done &&
         t.list !== 'ideas' &&
+        !(t.list === 'pagos' && t.autopay) &&
         ((t.due && t.due <= (t.list === 'pagos' ? soon : today)) || (t.repeat && !t.due)),
     ),
   );
@@ -160,10 +160,22 @@ export function perYear(t: Todo): number {
   return (t.amount ?? 0) * (t.repeat ? PER_YEAR[t.repeat] : 1);
 }
 
-export function payments(todos: Todo[]): Todo[] {
+/** Los domiciliados se cobran solos: su próxima fecha avanza sola cuando pasa. */
+export function effectiveDue(t: Todo, today: string): string | null {
+  if (!t.due || !t.autopay || !t.repeat) return t.due;
+  let d = t.due;
+  for (let i = 0; d < today && i < 600; i++) d = nextDue(d, t.repeat);
+  return d;
+}
+
+export function payments(todos: Todo[], today = isoDate(new Date())): Todo[] {
   return todos
     .filter((t) => t.list === 'pagos' && !t.done)
-    .sort((a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999') || a.text.localeCompare(b.text, 'es'));
+    .sort((a, b) => (effectiveDue(a, today) ?? '9999').localeCompare(effectiveDue(b, today) ?? '9999') || a.text.localeCompare(b.text, 'es'));
+}
+
+export function monthlyTotal(todos: Todo[]): number {
+  return Math.round((annualTotal(todos) / 12) * 100) / 100;
 }
 
 export function annualTotal(todos: Todo[]): number {

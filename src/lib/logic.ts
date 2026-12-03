@@ -31,6 +31,7 @@ const TABLE_KEY = {
   trips: 'trips',
   trip_items: 'tripItems',
   places: 'places',
+  plans: 'plans',
 } as const;
 
 /** Columnas que identifican una fila en cada tabla. */
@@ -46,6 +47,7 @@ export const TABLE_PK: Record<Table, string[]> = {
   trips: ['id'],
   trip_items: ['id'],
   places: ['id'],
+  plans: ['id'],
 };
 
 function sameKey(table: Table, a: Record<string, unknown>, b: Record<string, unknown>) {

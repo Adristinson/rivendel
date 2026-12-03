@@ -83,10 +83,7 @@ function Signed({ session }: { session: Session }) {
       setMembership(null);
       return;
     }
-    const m: Membership = {
-      household: data.households as unknown as Household,
-      displayName: data.display_name as string,
-    };
+    const m: Membership = { household: data.households as unknown as Household, displayName: data.display_name as string };
     localStorage.setItem(CACHE, JSON.stringify({ ...m, userId }));
     setMembership(m);
   }, [userId]);
@@ -123,6 +120,16 @@ function Home_({ membership, userId }: { membership: Membership; userId: string 
     }
   };
   const [settings, setSettings] = useState(false);
+  const [viajesKey, setViajesKey] = useState(0);
+  const goViajesSub = (x: 'planes' | 'viajes') => {
+    try {
+      localStorage.setItem('rivendel:viajes', x);
+    } catch {
+      /* sin almacenamiento */
+    }
+    setViajesKey((k) => k + 1);
+    setTab('viajes');
+  };
   const setTab = (t: Tab) => {
     setTabRaw(t);
     setSettings(false);
@@ -145,13 +152,7 @@ function Home_({ membership, userId }: { membership: Membership; userId: string 
     setTab('comida');
   };
   const ctx: Ctx = useMemo(
-    () => ({
-      householdId: household.id,
-      by: displayName,
-      userId,
-      now: () => new Date().toISOString(),
-      newId: () => crypto.randomUUID(),
-    }),
+    () => ({ householdId: household.id, by: displayName, userId, now: () => new Date().toISOString(), newId: () => crypto.randomUUID() }),
     [household.id, displayName, userId],
   );
   const pending = state.data.items.filter((i) => !i.bought).length;
@@ -183,7 +184,8 @@ function Home_({ membership, userId }: { membership: Membership; userId: string 
                 setFsub('anuales');
                 setTab('finanzas');
               }}
-              goViajes={() => setTab('viajes')}
+              goViajes={() => goViajesSub('viajes')}
+              goPlanes={() => goViajesSub('planes')}
               goPendientes={() => setTab('pendientes')}
               openSettings={() => setSettings(true)}
             />
@@ -200,7 +202,7 @@ function Home_({ membership, userId }: { membership: Membership; userId: string 
             ) : (
               <Cuentas store={store} state={state} ctx={ctx} tabs={finTabs} />
             ))}
-          {tab === 'viajes' && <Viajes store={store} state={state} ctx={ctx} />}
+          {tab === 'viajes' && <Viajes key={viajesKey} store={store} state={state} ctx={ctx} />}
           {tab === 'pendientes' && <Pendientes store={store} state={state} ctx={ctx} />}
         </>
       )}
@@ -243,7 +245,7 @@ function Home_({ membership, userId }: { membership: Membership; userId: string 
         </button>
         <button aria-current={tab === 'viajes' && !settings ? 'page' : undefined} onClick={() => setTab('viajes')}>
           <Suitcase />
-          Viajes
+          Planes
         </button>
       </nav>
     </div>

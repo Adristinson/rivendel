@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest';
+import type { Plan } from './types';
+import { filterPlans, fitsWeather, isWeekend, lastLabel, markDone, sortPlans, suggestPlans, undoDone } from './plans';
+
+const plan = (p: Partial<Plan>): Plan => ({
+  id: p.name ?? 'x', household_id: 'h', name: 'x', kind: 'parque', tags: [], place: null, lat: null, lng: null, note: null,
+  favorite: false, done_log: [], created_by: null, created_at: '', updated_at: '', ...p,
+});
+
+describe('planes', () => {
+  const today = '2026-12-05';
+  const retiro = plan({ name: 'Retiro', done_log: ['2026-11-01'] });
+  const zoo = plan({ name: 'Zoo', favorite: true, done_log: ['2026-11-30'] });
+  const plasti = plan({ name: 'Plastilina', kind: 'casa' });
+  const museo = plan({ name: 'Museo', kind: 'actividad', tags: ['lluvia'] });
+
+  it('tiempo', () => {
+    expect(fitsWeather(plasti, 'lluvia')).toBe(true);
+    expect(fitsWeather(museo, 'lluvia')).toBe(true);
+    expect(fitsWeather(retiro, 'lluvia')).toBe(false);
+    expect(fitsWeather(retiro, 'sol')).toBe(true);
+    expect(fitsWeather(museo, 'sol')).toBe(false);
+    expect(filterPlans([retiro, plasti, museo], 'lluvia').map((p) => p.name)).toEqual(['Plastilina', 'Museo']);
+  });
+
+  it('propone lo que hace más que no hacéis y no repite lo de hace menos de 2 semanas', () => {
+    const s = suggestPlans([retiro, zoo, plasti], today);
+    expect(s.map((p) => p.name)).toEqual(['Plastilina', 'Retiro']);
+    expect(suggestPlans([zoo], today).map((p) => p.name)).toEqual(['Zoo']);
+    expect(suggestPlans([retiro, plasti], today, 'lluvia').map((p) => p.name)).toEqual(['Plastilina']);
+  });
+
+  it('orden de la lista: favoritos, luego lo más antiguo', () => {
+    expect(sortPlans([retiro, plasti, zoo]).map((p) => p.name)).toEqual(['Zoo', 'Plastilina', 'Retiro']);
+  });
+
+  it('marcar y desmarcar', () => {
+    const d = markDone(retiro, today, 'n');
+    expect(d.done_log).toEqual(['2026-11-01', today]);
+    expect(lastLabel(d, today)).toBe('Hoy');
+    expect(undoDone(d, today, 'n').done_log).toEqual(['2026-11-01']);
+    expect(lastLabel(retiro, today)).toBe('Hace 5 semanas');
+    expect(lastLabel(plasti, today)).toBe('Aún no habéis ido');
+  });
+
+  it('finde', () => {
+    expect(isWeekend(new Date(2026, 11, 5, 10))).toBe(true);
+    expect(isWeekend(new Date(2026, 11, 4, 18))).toBe(true);
+    expect(isWeekend(new Date(2026, 11, 4, 9))).toBe(false);
+    expect(isWeekend(new Date(2026, 11, 2, 18))).toBe(false);
+  });
+});
+
+import { dueToday, effectiveDue, monthlyTotal } from './todos';
+import type { Todo } from './types';
+const pago = (p: Partial<Todo>): Todo => ({ id: p.text ?? 'p', household_id: 'h', list: 'pagos', text: 'x', note: null, due: null, repeat: 'mensual', tags: [], done: false, done_at: null, done_log: [], amount: null, notify: false, created_by: null, created_at: '', updated_at: '', ...p });
+
+describe('gastos fijos', () => {
+  it('los domiciliados avanzan solos y no salen en Hoy', () => {
+    const luz = pago({ text: 'Luz', due: '2026-10-15', amount: 60, autopay: true });
+    expect(effectiveDue(luz, '2026-12-03')).toBe('2026-12-15');
+    expect(effectiveDue(luz, '2026-12-15')).toBe('2026-12-15');
+    expect(dueToday([{ ...luz, due: '2026-12-05' }], '2026-12-03')).toEqual([]);
+    const ibi = pago({ text: 'IBI', due: '2026-12-05', repeat: 'anual', amount: 600 });
+    expect(dueToday([ibi], '2026-12-03').length).toBe(1);
+    expect(monthlyTotal([luz, ibi])).toBe(110);
+  });
+});
