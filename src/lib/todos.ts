@@ -90,6 +90,21 @@ export function openOf(todos: Todo[], list: TodoList): Todo[] {
   return sortOpen(todos.filter((t) => t.list === list && !t.done));
 }
 
+/** Lo recurrente con fecha futura (p. ej. el filtro del agua recién cambiado) queda en espera: no cuenta como pendiente hasta su día. */
+export function isWaiting(t: Todo, today = isoDate(new Date())): boolean {
+  return !t.done && !!t.repeat && !!t.due && t.due > today && t.list !== 'pagos';
+}
+
+export function activeOf(todos: Todo[], list: TodoList, today = isoDate(new Date())): Todo[] {
+  return openOf(todos, list).filter((t) => !isWaiting(t, today));
+}
+
+export function waitingOf(todos: Todo[], list: TodoList, today = isoDate(new Date())): Todo[] {
+  return openOf(todos, list)
+    .filter((t) => isWaiting(t, today))
+    .sort((a, b) => (a.due ?? '').localeCompare(b.due ?? ''));
+}
+
 export function doneOf(todos: Todo[], list: TodoList): Todo[] {
   return todos.filter((t) => t.list === list && t.done).sort((a, b) => (b.done_at ?? '').localeCompare(a.done_at ?? ''));
 }
@@ -217,6 +232,14 @@ export const SUB_USERS = ['Todos', 'Adri', 'Almu', 'Lorenzo'];
 
 export const isSub = (t: Todo) => (t.tags ?? []).includes(SUB_TAG);
 export const isTrial = (t: Todo) => (t.tags ?? []).includes(TRIAL_TAG);
+export const SUB_PAYERS = ['Adri', 'Almu'];
+export const subPayer = (t: Todo) => (t.tags ?? []).find((x) => x.startsWith('paga:'))?.slice(5) ?? null;
+
+export function withSubPayer(t: Todo, who: string | null): Todo {
+  const tags = (t.tags ?? []).filter((x) => !x.startsWith('paga:'));
+  return { ...t, tags: who ? [...tags, 'paga:' + who] : tags };
+}
+
 export const subUser = (t: Todo) => (t.tags ?? []).find((x) => x.startsWith('uso:'))?.slice(4) ?? 'Todos';
 
 export function withSubUser(t: Todo, who: string): Todo {

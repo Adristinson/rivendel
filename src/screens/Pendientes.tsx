@@ -3,7 +3,23 @@ import type { Store, StoreState } from '../lib/store';
 import type { Ctx } from '../lib/logic';
 import type { FreezerItem, Repeat, Todo, TodoList } from '../lib/types';
 import { isoDate } from '../lib/menu';
-import { complete, doneOf, isLongRepeat, dueLabel, fmtDay, frozenLabel, IDEA_TAGS, lastDone, LISTS, nextDue, openOf, REPEATS, setLastDone, sortFreezer } from '../lib/todos';
+import {
+  activeOf,
+  complete,
+  doneOf,
+  waitingOf,
+  isLongRepeat,
+  dueLabel,
+  fmtDay,
+  frozenLabel,
+  IDEA_TAGS,
+  lastDone,
+  LISTS,
+  nextDue,
+  REPEATS,
+  setLastDone,
+  sortFreezer,
+} from '../lib/todos';
 import { Back, Check, Minus, Plus } from '../icons';
 
 type Tab = TodoList | 'congelador';
@@ -39,7 +55,8 @@ export function Pendientes({
   const [showDone, setShowDone] = useState(false);
   const today = isoDate(new Date());
   const todos = state.data.todos;
-  const open = openOf(todos, list);
+  const open = activeOf(todos, list, today);
+  const waiting = waitingOf(todos, list, today);
   const done = doneOf(todos, list);
   const meta = LISTS.find((l) => l.id === list)!;
 
@@ -144,7 +161,10 @@ export function Pendientes({
     const now = ctx.now();
     if (it.portions <= 1) {
       store.dispatch([{ kind: 'deleteRows', table: 'freezer', match: { id: it.id } }]);
-      setToast({ text: `${it.name}: se ha acabado`, undo: () => store.dispatch([{ kind: 'upsertRow', table: 'freezer', row: { ...it, updated_at: ctx.now() } }]) });
+      setToast({
+        text: `${it.name}: se ha acabado`,
+        undo: () => store.dispatch([{ kind: 'upsertRow', table: 'freezer', row: { ...it, updated_at: ctx.now() } }]),
+      });
     } else {
       store.dispatch([{ kind: 'upsertRow', table: 'freezer', row: { ...it, portions: it.portions - 1, updated_at: now } }]);
     }
@@ -193,7 +213,7 @@ export function Pendientes({
         <h1 style={{ fontSize: back ? 26 : 28 }}>Pendientes</h1>
         <div className="tabs three" role="tablist">
           {LISTS.map((l) => {
-            const n = l.id === 'ideas' ? 0 : openOf(todos, l.id).length; // las ideas se guardan, no son pendientes
+            const n = l.id === 'ideas' ? 0 : activeOf(todos, l.id, today).length; // las ideas se guardan, no son pendientes
             return (
               <button key={l.id} role="tab" aria-selected={tab === l.id} aria-pressed={tab === l.id} onClick={() => setTab(l.id)}>
                 {l.label}
@@ -213,7 +233,13 @@ export function Pendientes({
           <input
             aria-label={tab === 'congelador' ? 'Añadir al congelador' : `Añadir a ${meta.label}`}
             placeholder={
-              tab === 'congelador' ? 'Qué congeláis (ej. 3 lentejas)…' : list === 'ideas' ? 'Nueva idea de plan…' : list === 'comprar' ? 'Algo que comprar…' : 'Algo por hacer…'
+              tab === 'congelador'
+                ? 'Qué congeláis (ej. 3 lentejas)…'
+                : list === 'ideas'
+                  ? 'Nueva idea de plan…'
+                  : list === 'comprar'
+                    ? 'Algo que comprar…'
+                    : 'Algo por hacer…'
             }
             value={text}
             onChange={(e) => setText(e.target.value)}
@@ -236,7 +262,8 @@ export function Pendientes({
             <>
               <div className="section-head">
                 <span className="small">
-                  {freezer.length === 1 ? '1 cosa' : `${freezer.length} cosas`} · {portionsTotal === 1 ? '1 ración' : `${portionsTotal} raciones`} · lo más antiguo primero
+                  {freezer.length === 1 ? '1 cosa' : `${freezer.length} cosas`} · {portionsTotal === 1 ? '1 ración' : `${portionsTotal} raciones`} · lo más
+                  antiguo primero
                 </span>
               </div>
               <ul className="card">{freezer.map(freezerRow)}</ul>
@@ -245,37 +272,51 @@ export function Pendientes({
           )}
         </div>
       ) : (
-      <div className="scroll">
-        {open.length === 0 ? (
-          <div className="empty">
-            <strong>{list === 'ideas' ? 'Sin ideas guardadas' : 'Nada pendiente'}</strong>
-            {meta.hint}
-          </div>
-        ) : (
-          <ul className="card">{open.map(row)}</ul>
-        )}
-        {done.length > 0 && (
-          <section className="group">
-            <div className="section-head">
-              <button className="link-btn" onClick={() => setShowDone(!showDone)}>
-                {showDone ? 'Ocultar' : 'Ver'} {list === 'ideas' ? 'planes hechos' : 'hechos'} ({done.length})
-              </button>
-              {showDone && list !== 'ideas' && (
-                <button
-                  className="link-btn"
-                  onClick={() => store.dispatch(done.map((t) => ({ kind: 'deleteRows' as const, table: 'todos' as const, match: { id: t.id } })))}
-                >
-                  Borrar hechos
-                </button>
-              )}
+        <div className="scroll">
+          {open.length === 0 && waiting.length === 0 ? (
+            <div className="empty">
+              <strong>{list === 'ideas' ? 'Sin ideas guardadas' : 'Nada pendiente'}</strong>
+              {meta.hint}
             </div>
-            {showDone && <ul className="card">{done.map(row)}</ul>}
-          </section>
-        )}
-        {list === 'ideas' && done.length > 0 && (
-          <p className="small">Los planes hechos se guardan para repetir los que gustaron: tócalos para devolverlos a la lista.</p>
-        )}
-      </div>
+          ) : (
+            open.length > 0 && <ul className="card">{open.map(row)}</ul>
+          )}
+          {open.length === 0 && waiting.length > 0 && <p className="small">Nada pendiente ahora mismo.</p>}
+          {waiting.length > 0 && (
+            <section className="group">
+              <div className="section-head">
+                <span className="small" style={{ fontWeight: 700 }}>
+                  En espera
+                </span>
+                <span className="small">vuelven a pendientes el día que toca</span>
+              </div>
+              <ul className="card" style={{ opacity: 0.72 }}>
+                {waiting.map(row)}
+              </ul>
+            </section>
+          )}
+          {done.length > 0 && (
+            <section className="group">
+              <div className="section-head">
+                <button className="link-btn" onClick={() => setShowDone(!showDone)}>
+                  {showDone ? 'Ocultar' : 'Ver'} {list === 'ideas' ? 'planes hechos' : 'hechos'} ({done.length})
+                </button>
+                {showDone && list !== 'ideas' && (
+                  <button
+                    className="link-btn"
+                    onClick={() => store.dispatch(done.map((t) => ({ kind: 'deleteRows' as const, table: 'todos' as const, match: { id: t.id } })))}
+                  >
+                    Borrar hechos
+                  </button>
+                )}
+              </div>
+              {showDone && <ul className="card">{done.map(row)}</ul>}
+            </section>
+          )}
+          {list === 'ideas' && done.length > 0 && (
+            <p className="small">Los planes hechos se guardan para repetir los que gustaron: tócalos para devolverlos a la lista.</p>
+          )}
+        </div>
       )}
 
       {frozenEditing && (
@@ -291,7 +332,10 @@ export function Pendientes({
             const it = frozenEditing;
             store.dispatch([{ kind: 'deleteRows', table: 'freezer', match: { id: it.id } }]);
             setFrozenEditing(null);
-            setToast({ text: `${it.name}: quitado del congelador`, undo: () => store.dispatch([{ kind: 'upsertRow', table: 'freezer', row: { ...it, updated_at: ctx.now() } }]) });
+            setToast({
+              text: `${it.name}: quitado del congelador`,
+              undo: () => store.dispatch([{ kind: 'upsertRow', table: 'freezer', row: { ...it, updated_at: ctx.now() } }]),
+            });
           }}
         />
       )}
@@ -416,19 +460,17 @@ function TodoSheet({ todo, close, save, remove }: { todo: Todo; close: () => voi
                     </p>
                     {(t.done_log ?? []).length > 1 && (
                       <p className="small">
-                        Historial: {[...(t.done_log ?? [])].reverse().map((d) => fmtDay(d, true)).join(' · ')}
+                        Historial:{' '}
+                        {[...(t.done_log ?? [])]
+                          .reverse()
+                          .map((d) => fmtDay(d, true))
+                          .join(' · ')}
                       </p>
                     )}
                   </>
                 )}
                 {(t.due || t.repeat) && (
-                  <button
-                    type="button"
-                    className="toggle-row"
-                    role="switch"
-                    aria-checked={!!t.notify}
-                    onClick={() => setT({ ...t, notify: !t.notify })}
-                  >
+                  <button type="button" className="toggle-row" role="switch" aria-checked={!!t.notify} onClick={() => setT({ ...t, notify: !t.notify })}>
                     <span style={{ flex: 1, textAlign: 'left' }}>
                       Avisar al móvil
                       <span className="small" style={{ display: 'block', fontWeight: 400 }}>
@@ -451,7 +493,11 @@ function TodoSheet({ todo, close, save, remove }: { todo: Todo; close: () => voi
                         key={g.id}
                         className="chip"
                         aria-pressed={on}
-                        style={on ? { background: 'var(--brand)', color: '#fff' } : { background: 'var(--card)', color: 'var(--ink)', border: '1px solid var(--line)' }}
+                        style={
+                          on
+                            ? { background: 'var(--brand)', color: '#fff' }
+                            : { background: 'var(--card)', color: 'var(--ink)', border: '1px solid var(--line)' }
+                        }
                         onClick={() => setT({ ...t, tags: on ? t.tags.filter((x) => x !== g.id) : [...t.tags, g.id] })}
                       >
                         {g.label}
@@ -508,11 +554,20 @@ function FreezerSheet({ item, close, save, remove }: { item: FreezerItem; close:
             </div>
             <label>
               Congelado el
-              <input type="date" value={it.frozen_on} max={isoDate(new Date())} onChange={(e) => e.target.value && setIt({ ...it, frozen_on: e.target.value })} />
+              <input
+                type="date"
+                value={it.frozen_on}
+                max={isoDate(new Date())}
+                onChange={(e) => e.target.value && setIt({ ...it, frozen_on: e.target.value })}
+              />
             </label>
             <label>
               Nota
-              <input value={it.note ?? ''} placeholder="Opcional: táper azul, cajón de abajo…" onChange={(e) => setIt({ ...it, note: e.target.value || null })} />
+              <input
+                value={it.note ?? ''}
+                placeholder="Opcional: táper azul, cajón de abajo…"
+                onChange={(e) => setIt({ ...it, note: e.target.value || null })}
+              />
             </label>
             <button className="primary" disabled={!it.name.trim()} onClick={() => save({ ...it, name: it.name.trim() })}>
               Guardar

@@ -17,11 +17,14 @@ import {
   PAY_NOTICE_DAYS,
   payments,
   setTrial,
+  SUB_PAYERS,
   SUB_PRESETS,
+  subPayer,
   SUB_TAG,
   SUB_USERS,
   subsMonthly,
   subUser,
+  withSubPayer,
   withSubUser,
 } from '../lib/todos';
 import { isoDate } from '../lib/menu';
@@ -141,6 +144,7 @@ export function Anuales({ store, state, ctx, tabs }: { store: Store; state: Stor
                     const trial = isTrial(t);
                     const soon = !t.autopay && !!t.due && dueToday([t], today).length > 0;
                     const who = isSub(t) ? subUser(t) : null;
+                    const payer = isSub(t) ? subPayer(t) : null;
                     return (
                       <li key={t.id}>
                         <div className="row">
@@ -150,13 +154,18 @@ export function Anuales({ store, state, ctx, tabs }: { store: Store; state: Stor
                               <span className="row-name">{t.text}</span>
                               <span className="row-meta">
                                 {trial ? (
-                                  `Prueba gratis hasta ${due ? fmtDay(due, due.slice(0, 4) !== today.slice(0, 4)) : '—'}${who && who !== 'Todos' ? ` · ${who}` : ''}`
+                                  `Prueba gratis hasta ${due ? fmtDay(due, due.slice(0, 4) !== today.slice(0, 4)) : '—'}${payer ? ` · paga ${payer}` : ''}`
                                 ) : (
                                   <>
                                     {rep}
-                                    {who && who !== 'Todos' ? ` · ${who}` : ''}
-                                    {t.autopay ? ' · domiciliado' : ''}
-                                    {due ? ` · ${t.autopay ? 'próximo ' : ''}${fmtDay(due, due.slice(0, 4) !== today.slice(0, 4))}` : ' · sin fecha'}
+                                    {payer ? ` · paga ${payer}` : ''}
+                                    {who && who !== 'Todos' ? ` · usa ${who}` : ''}
+                                    {t.autopay && !isSub(t) ? ' · domiciliado' : ''}
+                                    {due
+                                      ? ` · ${t.autopay ? 'próximo ' : ''}${fmtDay(due, due.slice(0, 4) !== today.slice(0, 4))}`
+                                      : isSub(t)
+                                        ? ' · fecha por confirmar'
+                                        : ' · sin fecha'}
                                     {!t.autopay && last ? ` · pagado ${fmtDay(last)}` : ''}
                                   </>
                                 )}
@@ -304,7 +313,7 @@ function PaymentSheet({
   const trial = isTrial(t);
   const [amount, setAmount] = useState(todo.amount != null ? String(todo.amount).replace('.', ',') : '');
   const parsed = amount.trim() ? parseAmount(amount) : null;
-  const valid = t.text.trim() && t.due && (!amount.trim() || parsed != null);
+  const valid = t.text.trim() && (t.due || (sub && !trial)) && (!amount.trim() || parsed != null);
   const log = [...(t.done_log ?? [])].reverse();
   return (
     <Sheet title={isNew ? (sub ? 'Nueva suscripción' : 'Nuevo gasto fijo') : sub ? 'Suscripción' : 'Gasto fijo'} close={close}>
@@ -364,6 +373,12 @@ function PaymentSheet({
         )}
         <label>
           {trial ? 'Fin de la prueba gratis' : t.autopay ? 'Próximo cargo' : 'Próximo pago'}
+          {sub && !trial && (
+            <span className="small" style={{ fontWeight: 400 }}>
+              {' '}
+              · si no la sabéis, dejadla en blanco
+            </span>
+          )}
           <input type="date" value={t.due ?? ''} onChange={(e) => setT({ ...t, due: e.target.value || null })} />
         </label>
         <div className="label">Se repite</div>
@@ -376,6 +391,14 @@ function PaymentSheet({
         </div>
         {sub && (
           <>
+            <div className="label">Quién la paga</div>
+            <div className="seg" style={{ gridTemplateColumns: `repeat(${SUB_PAYERS.length + 1}, 1fr)` }}>
+              {[...SUB_PAYERS, null].map((w) => (
+                <button key={w ?? 'nadie'} aria-pressed={subPayer(t) === w} onClick={() => setT(withSubPayer(t, w))}>
+                  {w ?? 'Sin decir'}
+                </button>
+              ))}
+            </div>
             <div className="label">Quién la usa</div>
             <div className="seg" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
               {SUB_USERS.map((w) => (

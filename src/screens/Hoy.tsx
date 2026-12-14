@@ -6,7 +6,7 @@ import { groupPending } from '../lib/logic';
 import { proposeTodayOps, todayMenu } from './Comida';
 import { Chevron } from '../icons';
 import { balance, fmtEuro, otherMember } from '../lib/accounts';
-import { complete, dueLabel, dueToday } from '../lib/todos';
+import { complete, dueLabel, dueToday, isWaiting } from '../lib/todos';
 import { isoDate, takeOutOps, thawReminders } from '../lib/menu';
 import { soonTrip, tripProgress, tripWhen } from '../lib/trips';
 import { isWeekend, kindOf, lastLabel, suggestPlans } from '../lib/plans';
@@ -327,7 +327,7 @@ export function Hoy({
                 Pendientes
                 <div className="sub">
                   {(() => {
-                    const p = state.data.todos.filter((t) => !t.done && t.list !== 'ideas' && t.list !== 'pagos').length;
+                    const p = state.data.todos.filter((t) => !t.done && t.list !== 'ideas' && t.list !== 'pagos' && !isWaiting(t, today)).length;
                     return p === 0 ? 'Nada pendiente' : `${p} pendiente${p === 1 ? '' : 's'}`;
                   })()}
                 </div>

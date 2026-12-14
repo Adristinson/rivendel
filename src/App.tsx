@@ -9,7 +9,7 @@ import { Setup } from './screens/Setup';
 import { Compra } from './screens/Compra';
 import { Mas } from './screens/Mas';
 import { Hoy } from './screens/Hoy';
-import { dueToday, payments } from './lib/todos';
+import { dueToday, isWaiting, payments } from './lib/todos';
 import { isoDate } from './lib/menu';
 import { Comida, ComidaTabs, type ComidaSub } from './screens/Comida';
 import { Cuentas } from './screens/Cuentas';
@@ -157,7 +157,7 @@ function Home_({ membership, userId }: { membership: Membership; userId: string 
   );
   const pending = state.data.items.filter((i) => !i.bought).length;
   const dueCount = dueToday(state.data.todos).length;
-  const openTodos = state.data.todos.filter((t) => !t.done && t.list !== 'ideas' && t.list !== 'pagos').length;
+  const openTodos = state.data.todos.filter((t) => !t.done && t.list !== 'ideas' && t.list !== 'pagos' && !isWaiting(t)).length;
   const today = isoDate(new Date());
   const paysDue = dueToday(payments(state.data.todos), today).length;
   const finTabs = <FinanzasTabs sub={fsub} setSub={setFsub} dueSoon={paysDue} />;

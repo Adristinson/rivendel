@@ -87,3 +87,20 @@ describe('suscripciones', () => {
     expect(a.tags).toContain('suscripcion');
   });
 });
+
+import { activeOf, isWaiting, subPayer, waitingOf, withSubPayer } from './todos';
+describe('en espera y quién paga', () => {
+  it('lo recurrente con fecha futura no cuenta como pendiente', () => {
+    const filtro = pago({ list: 'casa', text: 'Filtro', repeat: 'trimestral', due: '2027-03-14' });
+    const suelta = pago({ list: 'casa', text: 'Bombilla', repeat: null, due: '2027-01-10' });
+    expect(isWaiting(filtro, '2026-12-14')).toBe(true);
+    expect(activeOf([filtro, suelta], 'casa', '2026-12-14').map((t) => t.text)).toEqual(['Bombilla']);
+    expect(waitingOf([filtro, suelta], 'casa', '2026-12-14').map((t) => t.text)).toEqual(['Filtro']);
+    expect(isWaiting(filtro, '2027-03-14')).toBe(false);
+  });
+  it('quién paga', () => {
+    const nf = withSubPayer(pago({ tags: ['suscripcion'] }), 'Almu');
+    expect(subPayer(nf)).toBe('Almu');
+    expect(subPayer(withSubPayer(nf, null))).toBe(null);
+  });
+});
