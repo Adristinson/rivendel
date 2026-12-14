@@ -276,7 +276,13 @@ export function Hoy({
                       <span className="row-text">
                         <span className="row-name">{t.text}</span>
                         <span className="row-meta">
-                          {t.list === 'pagos' ? `Pago${t.amount != null ? ' · ' + fmtEuro(t.amount) : ''}` : t.list === 'comprar' ? 'Comprar' : 'Casa'}
+                          {t.list === 'pagos'
+                            ? (t.tags ?? []).includes('prueba')
+                              ? 'Fin de la prueba gratis'
+                              : `Pago${t.amount != null ? ' · ' + fmtEuro(t.amount) : ''}`
+                            : t.list === 'comprar'
+                              ? 'Comprar'
+                              : 'Casa'}
                           {d && (d.tone === 'late' || t.list === 'pagos') ? ` · ${d.text.toLowerCase()}` : ''}
                         </span>
                       </span>

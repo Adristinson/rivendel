@@ -3,7 +3,27 @@ import type { Store, StoreState } from '../lib/store';
 import type { Ctx } from '../lib/logic';
 import type { Op, Repeat, Todo } from '../lib/types';
 import { fmtEuro, nameOf, otherMember, parseAmount } from '../lib/accounts';
-import { annualTotal, complete, dueLabel, dueToday, effectiveDue, fmtDay, lastDone, monthlyTotal, PAY_NOTICE_DAYS, payments } from '../lib/todos';
+import {
+  annualTotal,
+  complete,
+  dueLabel,
+  dueToday,
+  effectiveDue,
+  fmtDay,
+  isSub,
+  isTrial,
+  lastDone,
+  monthlyTotal,
+  PAY_NOTICE_DAYS,
+  payments,
+  setTrial,
+  SUB_PRESETS,
+  SUB_TAG,
+  SUB_USERS,
+  subsMonthly,
+  subUser,
+  withSubUser,
+} from '../lib/todos';
 import { isoDate } from '../lib/menu';
 import { Sheet } from './Comida';
 
@@ -40,15 +60,18 @@ export function Anuales({ store, state, ctx, tabs }: { store: Store; state: Stor
   const list = payments(data.todos, today);
   const total = annualTotal(data.todos);
   const month = monthlyTotal(data.todos);
+  const subs = list.filter(isSub);
+  const subsMonth = subsMonthly(data.todos);
   const groups = [
-    { title: 'Cada mes', rows: list.filter(isMonthly) },
-    { title: 'Anuales y otros', rows: list.filter((t) => !isMonthly(t)) },
+    { title: 'Cada mes', extra: '', rows: list.filter((t) => !isSub(t) && isMonthly(t)) },
+    { title: 'Suscripciones', extra: subsMonth > 0 ? `${fmtEuro(subsMonth)} al mes · ${fmtEuro(subsMonth * 12)} al año` : '', rows: subs },
+    { title: 'Anuales y otros', extra: '', rows: list.filter((t) => !isSub(t) && !isMonthly(t)) },
   ].filter((g) => g.rows.length > 0);
   const [editing, setEditing] = useState<Todo | null>(null);
   const [paying, setPaying] = useState<Todo | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
-  function newPayment(): Todo {
+  function newPayment(sub = false): Todo {
     const now = ctx.now();
     return {
       id: ctx.newId(),
@@ -58,7 +81,7 @@ export function Anuales({ store, state, ctx, tabs }: { store: Store; state: Stor
       note: null,
       due: null,
       repeat: 'mensual',
-      tags: [],
+      tags: sub ? [SUB_TAG] : [],
       done: false,
       done_at: null,
       done_log: [],
@@ -84,7 +107,10 @@ export function Anuales({ store, state, ctx, tabs }: { store: Store; state: Stor
         {tabs}
         <div className="menu-actions">
           <button className="add-big" onClick={() => setEditing(newPayment())}>
-            + Añadir gasto fijo
+            + Gasto fijo
+          </button>
+          <button className="add-big" onClick={() => setEditing(newPayment(true))}>
+            + Suscripción
           </button>
         </div>
       </header>
@@ -93,8 +119,8 @@ export function Anuales({ store, state, ctx, tabs }: { store: Store; state: Stor
         {list.length === 0 ? (
           <div className="empty">
             <strong>Sin gastos fijos todavía</strong>
-            Apunta lo que pagáis cada mes (hipoteca, luz, guardería, suscripciones) y cada año (IBI, seguros, ITV) con su importe. Lo domiciliado se cobra solo;
-            lo que hay que pagar a mano sale en Hoy una semana antes y os avisa al móvil.
+            Apunta lo que pagáis cada mes (hipoteca, luz, guardería), las suscripciones (Netflix, Spotify…) y cada año (IBI, seguros, ITV) con su importe. Lo
+            domiciliado se cobra solo; lo que hay que pagar a mano sale en Hoy una semana antes y os avisa al móvil.
           </div>
         ) : (
           <>
@@ -104,6 +130,7 @@ export function Anuales({ store, state, ctx, tabs }: { store: Store; state: Stor
                   <span className="small" style={{ fontWeight: 700 }}>
                     {g.title}
                   </span>
+                  {g.extra && <span className="small">{g.extra}</span>}
                 </div>
                 <ul className="card">
                   {g.rows.map((t) => {
@@ -111,19 +138,28 @@ export function Anuales({ store, state, ctx, tabs }: { store: Store; state: Stor
                     const d = t.autopay ? null : dueLabel(due, today);
                     const rep = PAY_REPEATS.find((r) => r.id === t.repeat)?.label ?? 'Una vez';
                     const last = lastDone(t);
+                    const trial = isTrial(t);
                     const soon = !t.autopay && !!t.due && dueToday([t], today).length > 0;
+                    const who = isSub(t) ? subUser(t) : null;
                     return (
                       <li key={t.id}>
                         <div className="row">
                           <button className="row-main" onClick={() => setEditing(t)} aria-label={`Editar ${t.text}`}>
-                            <span className="ledger-icon">€</span>
+                            <span className="ledger-icon">{isSub(t) ? '▶' : '€'}</span>
                             <span className="row-text">
                               <span className="row-name">{t.text}</span>
                               <span className="row-meta">
-                                {rep}
-                                {t.autopay ? ' · domiciliado' : ''}
-                                {due ? ` · ${t.autopay ? 'próximo ' : ''}${fmtDay(due, due.slice(0, 4) !== today.slice(0, 4))}` : ' · sin fecha'}
-                                {!t.autopay && last ? ` · pagado ${fmtDay(last)}` : ''}
+                                {trial ? (
+                                  `Prueba gratis hasta ${due ? fmtDay(due, due.slice(0, 4) !== today.slice(0, 4)) : '—'}${who && who !== 'Todos' ? ` · ${who}` : ''}`
+                                ) : (
+                                  <>
+                                    {rep}
+                                    {who && who !== 'Todos' ? ` · ${who}` : ''}
+                                    {t.autopay ? ' · domiciliado' : ''}
+                                    {due ? ` · ${t.autopay ? 'próximo ' : ''}${fmtDay(due, due.slice(0, 4) !== today.slice(0, 4))}` : ' · sin fecha'}
+                                    {!t.autopay && last ? ` · pagado ${fmtDay(last)}` : ''}
+                                  </>
+                                )}
                               </span>
                             </span>
                             <span style={{ textAlign: 'right' }}>
@@ -131,9 +167,18 @@ export function Anuales({ store, state, ctx, tabs }: { store: Store; state: Stor
                               {d && <span className={`due ${d.tone}`}>{d.text}</span>}
                             </span>
                           </button>
-                          {soon && (
+                          {soon && !trial && (
                             <button className="secondary" style={{ height: 36, padding: '0 12px', width: 'auto', marginRight: 8 }} onClick={() => setPaying(t)}>
                               Pagado
+                            </button>
+                          )}
+                          {soon && trial && (
+                            <button
+                              className="secondary"
+                              style={{ height: 36, padding: '0 12px', width: 'auto', marginRight: 8 }}
+                              onClick={() => setEditing(t)}
+                            >
+                              Decidir
                             </button>
                           )}
                         </div>
@@ -255,23 +300,70 @@ function PaymentSheet({
   pay: () => void;
 }) {
   const [t, setT] = useState<Todo>(todo);
+  const sub = isSub(t);
+  const trial = isTrial(t);
   const [amount, setAmount] = useState(todo.amount != null ? String(todo.amount).replace('.', ',') : '');
   const parsed = amount.trim() ? parseAmount(amount) : null;
   const valid = t.text.trim() && t.due && (!amount.trim() || parsed != null);
   const log = [...(t.done_log ?? [])].reverse();
   return (
-    <Sheet title={isNew ? 'Nuevo gasto fijo' : 'Gasto fijo'} close={close}>
+    <Sheet title={isNew ? (sub ? 'Nueva suscripción' : 'Nuevo gasto fijo') : sub ? 'Suscripción' : 'Gasto fijo'} close={close}>
       <div className="form">
+        {!isNew && trial && (
+          <div className="note" style={{ display: 'grid', gap: 8 }}>
+            <span>La prueba gratis acaba el {t.due ? fmtDay(t.due, true) : '—'}. ¿Os la quedáis?</span>
+            <button className="primary" onClick={() => save({ ...setTrial(t, false), text: t.text.trim(), amount: parsed })}>
+              Nos la quedamos · pasa a domiciliada
+            </button>
+            <button className="secondary" style={{ color: '#B3261E' }} onClick={remove}>
+              La cancelamos · borrarla
+            </button>
+          </div>
+        )}
+        {sub && isNew && (
+          <div className="chips" style={{ margin: 0 }}>
+            {SUB_PRESETS.map((n) => (
+              <button
+                key={n}
+                className="chip"
+                aria-pressed={t.text === n}
+                style={
+                  t.text === n
+                    ? { background: 'var(--brand)', color: '#fff' }
+                    : { background: 'var(--card)', color: 'var(--ink)', border: '1px solid var(--line)' }
+                }
+                onClick={() => setT({ ...t, text: n })}
+              >
+                {n}
+              </button>
+            ))}
+          </div>
+        )}
         <label>
           Qué es
-          <input value={t.text} placeholder="Hipoteca, luz, IBI, seguro del coche…" onChange={(e) => setT({ ...t, text: e.target.value })} />
+          <input
+            value={t.text}
+            placeholder={sub ? 'Netflix, Spotify, iCloud…' : 'Hipoteca, luz, IBI, seguro del coche…'}
+            onChange={(e) => setT({ ...t, text: e.target.value })}
+          />
         </label>
         <label>
           Importe (€)
           <input inputMode="decimal" value={amount} placeholder="Opcional" onChange={(e) => setAmount(e.target.value)} />
         </label>
+        {sub && (
+          <button type="button" className="toggle-row" role="switch" aria-checked={trial} onClick={() => setT(setTrial(t, !trial))}>
+            <span style={{ flex: 1, textAlign: 'left' }}>
+              En prueba gratis
+              <span className="small" style={{ display: 'block', fontWeight: 400 }}>
+                Os avisa antes de que empiece a cobrarse
+              </span>
+            </span>
+            <span className={`switch${trial ? ' on' : ''}`} aria-hidden />
+          </button>
+        )}
         <label>
-          {t.autopay ? 'Próximo cargo' : 'Próximo pago'}
+          {trial ? 'Fin de la prueba gratis' : t.autopay ? 'Próximo cargo' : 'Próximo pago'}
           <input type="date" value={t.due ?? ''} onChange={(e) => setT({ ...t, due: e.target.value || null })} />
         </label>
         <div className="label">Se repite</div>
@@ -282,26 +374,44 @@ function PaymentSheet({
             </button>
           ))}
         </div>
+        {sub && (
+          <>
+            <div className="label">Quién la usa</div>
+            <div className="seg" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
+              {SUB_USERS.map((w) => (
+                <button key={w} aria-pressed={subUser(t) === w} onClick={() => setT(withSubUser(t, w))}>
+                  {w}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
         <label>
           Nota
-          <input value={t.note ?? ''} placeholder="Opcional: banco, nº de póliza…" onChange={(e) => setT({ ...t, note: e.target.value || null })} />
+          <input
+            value={t.note ?? ''}
+            placeholder={sub ? 'Opcional: correo de la cuenta, plan, tarjeta…' : 'Opcional: banco, nº de póliza…'}
+            onChange={(e) => setT({ ...t, note: e.target.value || null })}
+          />
         </label>
-        <button
-          type="button"
-          className="toggle-row"
-          role="switch"
-          aria-checked={!!t.autopay}
-          onClick={() => setT({ ...t, autopay: !t.autopay, notify: t.autopay ? true : false })}
-        >
-          <span style={{ flex: 1, textAlign: 'left' }}>
-            Domiciliado
-            <span className="small" style={{ display: 'block', fontWeight: 400 }}>
-              Se cobra solo: no sale en Hoy ni avisa
+        {!trial && (
+          <button
+            type="button"
+            className="toggle-row"
+            role="switch"
+            aria-checked={!!t.autopay}
+            onClick={() => setT({ ...t, autopay: !t.autopay, notify: t.autopay ? true : false })}
+          >
+            <span style={{ flex: 1, textAlign: 'left' }}>
+              Domiciliado
+              <span className="small" style={{ display: 'block', fontWeight: 400 }}>
+                Se cobra solo: no sale en Hoy ni avisa
+              </span>
             </span>
-          </span>
-          <span className={`switch${t.autopay ? ' on' : ''}`} aria-hidden />
-        </button>
-        {!t.autopay && (
+            <span className={`switch${t.autopay ? ' on' : ''}`} aria-hidden />
+          </button>
+        )}
+        {!t.autopay && !trial && (
           <button type="button" className="toggle-row" role="switch" aria-checked={!!t.notify} onClick={() => setT({ ...t, notify: !t.notify })}>
             <span style={{ flex: 1, textAlign: 'left' }}>
               Avisar al móvil
@@ -318,13 +428,13 @@ function PaymentSheet({
         </button>
         {!isNew && (
           <>
-            {!t.autopay && (
+            {!t.autopay && !trial && (
               <button className="secondary" onClick={pay}>
                 Marcar como pagado
               </button>
             )}
             <button className="link-btn" style={{ color: '#B3261E' }} onClick={remove}>
-              Borrar este gasto
+              {sub ? 'Borrar (la hemos dado de baja)' : 'Borrar este gasto'}
             </button>
           </>
         )}

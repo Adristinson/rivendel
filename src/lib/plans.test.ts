@@ -66,3 +66,24 @@ describe('gastos fijos', () => {
     expect(monthlyTotal([luz, ibi])).toBe(110);
   });
 });
+
+import { annualTotal, isTrial, setTrial, subsMonthly, subUser, withSubUser } from './todos';
+describe('suscripciones', () => {
+  it('prueba gratis, quién la usa y totales', () => {
+    const nf = pago({ text: 'Netflix', due: '2026-12-20', amount: 13.99, autopay: true, tags: ['suscripcion'] });
+    const sp = setTrial(pago({ text: 'Spotify', due: '2026-12-18', amount: 10.99, tags: ['suscripcion'] }), true);
+    expect(isTrial(sp)).toBe(true);
+    expect(sp.autopay).toBe(false);
+    expect(sp.notify).toBe(true);
+    expect(dueToday([sp], '2026-12-14').length).toBe(1);
+    expect(subsMonthly([nf, sp])).toBe(13.99);
+    expect(annualTotal([nf, sp])).toBe(167.88);
+    const kept = setTrial(sp, false);
+    expect(kept.autopay).toBe(true);
+    expect(subsMonthly([nf, kept])).toBe(24.98);
+    const a = withSubUser(nf, 'Almu');
+    expect(subUser(a)).toBe('Almu');
+    expect(subUser(withSubUser(a, 'Todos'))).toBe('Todos');
+    expect(a.tags).toContain('suscripcion');
+  });
+});

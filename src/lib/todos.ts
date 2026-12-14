@@ -140,7 +140,15 @@ export const FREEZER_WARN_DAYS = 90;
 export function frozenLabel(it: FreezerItem, today: string): { text: string; old: boolean } {
   const d = frozenDays(it, today);
   const text =
-    d === 0 ? 'Congelado hoy' : d === 1 ? 'Desde ayer' : d < 14 ? `Hace ${d} días` : d < 60 ? `Hace ${Math.round(d / 7)} semanas` : `Hace ${Math.round(d / 30)} meses`;
+    d === 0
+      ? 'Congelado hoy'
+      : d === 1
+        ? 'Desde ayer'
+        : d < 14
+          ? `Hace ${d} días`
+          : d < 60
+            ? `Hace ${Math.round(d / 7)} semanas`
+            : `Hace ${Math.round(d / 30)} meses`;
   return { text, old: d >= FREEZER_WARN_DAYS };
 }
 
@@ -179,5 +187,49 @@ export function monthlyTotal(todos: Todo[]): number {
 }
 
 export function annualTotal(todos: Todo[]): number {
-  return Math.round(payments(todos).filter((t) => t.repeat).reduce((s, t) => s + perYear(t), 0) * 100) / 100;
+  return (
+    Math.round(
+      payments(todos)
+        .filter((t) => t.repeat && !(t.tags ?? []).includes('prueba'))
+        .reduce((s, t) => s + perYear(t), 0) * 100,
+    ) / 100
+  );
+}
+
+/** Suscripciones: gastos fijos con la etiqueta "suscripcion". "prueba" = la fecha es el fin de la prueba gratis. */
+export const SUB_TAG = 'suscripcion';
+export const TRIAL_TAG = 'prueba';
+export const SUB_PRESETS = [
+  'Netflix',
+  'Spotify',
+  'Disney+',
+  'HBO Max',
+  'Prime Video',
+  'YouTube Premium',
+  'Apple TV+',
+  'iCloud',
+  'Google One',
+  'DAZN',
+  'Movistar Plus+',
+  'Filmin',
+];
+export const SUB_USERS = ['Todos', 'Adri', 'Almu', 'Lorenzo'];
+
+export const isSub = (t: Todo) => (t.tags ?? []).includes(SUB_TAG);
+export const isTrial = (t: Todo) => (t.tags ?? []).includes(TRIAL_TAG);
+export const subUser = (t: Todo) => (t.tags ?? []).find((x) => x.startsWith('uso:'))?.slice(4) ?? 'Todos';
+
+export function withSubUser(t: Todo, who: string): Todo {
+  const tags = (t.tags ?? []).filter((x) => !x.startsWith('uso:'));
+  return { ...t, tags: who === 'Todos' ? tags : [...tags, 'uso:' + who] };
+}
+
+export function setTrial(t: Todo, on: boolean): Todo {
+  const tags = (t.tags ?? []).filter((x) => x !== TRIAL_TAG);
+  return on ? { ...t, tags: [...tags, TRIAL_TAG], autopay: false, notify: true } : { ...t, tags, autopay: true, notify: false };
+}
+
+/** Coste al mes de las suscripciones que ya se cobran (las que están en prueba no cuentan). */
+export function subsMonthly(todos: Todo[]): number {
+  return monthlyTotal(todos.filter((t) => isSub(t) && !isTrial(t)));
 }
