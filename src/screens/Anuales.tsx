@@ -376,7 +376,7 @@ function PaymentSheet({
           {sub && !trial && (
             <span className="small" style={{ fontWeight: 400 }}>
               {' '}
-              · si no la sabéis, dejadla en blanco
+              (si no la sabéis aún, dejadla en blanco)
             </span>
           )}
           <input type="date" value={t.due ?? ''} onChange={(e) => setT({ ...t, due: e.target.value || null })} />
