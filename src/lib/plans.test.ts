@@ -104,3 +104,26 @@ describe('en espera y quién paga', () => {
     expect(subPayer(withSubPayer(nf, null))).toBe(null);
   });
 });
+
+import { forWho, isOcio, kindOf, platformOf, ratingOf, sortOcio, stateOf, withFor, withKind, withPlatform, withRating, withState } from './ocio';
+describe('ocio', () => {
+  it('estados, etiquetas y orden', () => {
+    const base = pago({ list: 'ideas', text: 'Dune', tags: ['ocio', 'peli'], repeat: null, created_at: '2026-12-01' });
+    expect(isOcio(base)).toBe(true);
+    expect(isOcio(pago({ list: 'ideas', tags: ['casa'] }))).toBe(false);
+    let s = withKind(base, 'serie');
+    expect(kindOf(s)).toBe('serie');
+    s = withState(s, 'viendo', 'n');
+    expect(stateOf(s)).toBe('viendo');
+    expect(stateOf(withKind(s, 'peli'))).toBe('pendiente');
+    const v = withRating(withState(base, 'vista', '2026-12-10T20:00:00Z'), 4);
+    expect(stateOf(v)).toBe('vista');
+    expect(ratingOf(v)).toBe(4);
+    expect(ratingOf(withRating(v, null))).toBe(null);
+    expect(platformOf(withPlatform(base, 'Netflix'))).toBe('Netflix');
+    expect(forWho(withFor(base, 'Lorenzo'))).toBe('Lorenzo');
+    expect(forWho(withFor(withFor(base, 'Lorenzo'), 'Todos'))).toBe('Todos');
+    const other = pago({ list: 'ideas', text: 'Bluey', tags: ['ocio', 'serie'], repeat: null, created_at: '2026-12-05' });
+    expect(sortOcio([v, base, s, other]).map((t) => t.text + stateOf(t))).toEqual(['Duneviendo', 'Blueypendiente', 'Dunependiente', 'Dunevista']);
+  });
+});

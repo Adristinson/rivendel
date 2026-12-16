@@ -21,8 +21,9 @@ import {
   sortFreezer,
 } from '../lib/todos';
 import { Back, Check, Minus, Plus } from '../icons';
+import { Ocio } from './Ocio';
 
-type Tab = TodoList | 'congelador';
+type Tab = TodoList | 'congelador' | 'ocio';
 
 const TONE: Record<string, { bg: string; fg: string }> = {
   late: { bg: '#FCE4DF', fg: '#9A2E1E' },
@@ -45,7 +46,7 @@ export function Pendientes({
   initialList?: Tab;
 }) {
   const [tab, setTab] = useState<Tab>(initialList);
-  const list: TodoList = tab === 'congelador' ? 'casa' : tab;
+  const list: TodoList = tab === 'congelador' || tab === 'ocio' ? 'casa' : tab;
   const [frozenEditing, setFrozenEditing] = useState<FreezerItem | null>(null);
   const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null);
   const freezer = sortFreezer(state.data.freezer ?? []);
@@ -198,37 +199,48 @@ export function Pendientes({
     );
   }
 
+  const headerTop = (
+    <>
+      {back && (
+        <div className="band-row">
+          <button className="icon-btn" onClick={back} aria-label="Volver" style={{ marginLeft: -12 }}>
+            <Back />
+          </button>
+          <span className="band-kicker">Ajustes</span>
+        </div>
+      )}
+      {!back && <div className="band-kicker">Rivendel</div>}
+      <h1 style={{ fontSize: back ? 26 : 28 }}>Pendientes</h1>
+      <div className="tabs four-even" role="tablist">
+        {LISTS.map((l) => {
+          const n = l.id === 'ideas' ? 0 : activeOf(todos, l.id, today).length; // las ideas se guardan, no son pendientes
+          return (
+            <button key={l.id} role="tab" aria-selected={tab === l.id} aria-pressed={tab === l.id} onClick={() => setTab(l.id)}>
+              {l.label}
+              {n > 0 && (
+                <span className="tab-count" aria-label={`${n} pendientes`}>
+                  {n}
+                </span>
+              )}
+            </button>
+          );
+        })}
+        <button role="tab" aria-selected={tab === 'congelador'} aria-pressed={tab === 'congelador'} onClick={() => setTab('congelador')}>
+          Congelador
+        </button>
+        <button role="tab" aria-selected={tab === 'ocio'} aria-pressed={tab === 'ocio'} onClick={() => setTab('ocio')}>
+          Ocio
+        </button>
+      </div>
+    </>
+  );
+
+  if (tab === 'ocio') return <Ocio store={store} state={state} ctx={ctx} header={headerTop} />;
+
   return (
     <div className="screen">
       <header className="band" style={back ? { paddingTop: 'calc(10px + env(safe-area-inset-top))' } : undefined}>
-        {back && (
-          <div className="band-row">
-            <button className="icon-btn" onClick={back} aria-label="Volver" style={{ marginLeft: -12 }}>
-              <Back />
-            </button>
-            <span className="band-kicker">Ajustes</span>
-          </div>
-        )}
-        {!back && <div className="band-kicker">Rivendel</div>}
-        <h1 style={{ fontSize: back ? 26 : 28 }}>Pendientes</h1>
-        <div className="tabs three" role="tablist">
-          {LISTS.map((l) => {
-            const n = l.id === 'ideas' ? 0 : activeOf(todos, l.id, today).length; // las ideas se guardan, no son pendientes
-            return (
-              <button key={l.id} role="tab" aria-selected={tab === l.id} aria-pressed={tab === l.id} onClick={() => setTab(l.id)}>
-                {l.label}
-                {n > 0 && (
-                  <span className="tab-count" aria-label={`${n} pendientes`}>
-                    {n}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-          <button role="tab" aria-selected={tab === 'congelador'} aria-pressed={tab === 'congelador'} onClick={() => setTab('congelador')}>
-            Congelador
-          </button>
-        </div>
+        {headerTop}
         <form className="add" onSubmit={add}>
           <input
             aria-label={tab === 'congelador' ? 'Añadir al congelador' : `Añadir a ${meta.label}`}
