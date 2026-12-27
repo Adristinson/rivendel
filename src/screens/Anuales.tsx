@@ -29,18 +29,22 @@ import {
 } from '../lib/todos';
 import { isoDate } from '../lib/menu';
 import { Sheet } from './Comida';
+import { SubsCalendar } from './SubsCalendar';
 
-export type FinanzasSub = 'cuentas' | 'anuales';
+export type FinanzasSub = 'cuentas' | 'anuales' | 'suscripciones';
 
 export function FinanzasTabs({ sub, setSub, dueSoon }: { sub: FinanzasSub; setSub: (s: FinanzasSub) => void; dueSoon: number }) {
   return (
-    <div className="tabs" role="tablist">
+    <div className="tabs three" role="tablist">
       <button role="tab" aria-pressed={sub === 'cuentas'} aria-selected={sub === 'cuentas'} onClick={() => setSub('cuentas')}>
-        Cuentas claras
+        Cuentas
       </button>
       <button role="tab" aria-pressed={sub === 'anuales'} aria-selected={sub === 'anuales'} onClick={() => setSub('anuales')}>
         Gastos fijos
         {dueSoon > 0 && <span className="tab-count">{dueSoon}</span>}
+      </button>
+      <button role="tab" aria-pressed={sub === 'suscripciones'} aria-selected={sub === 'suscripciones'} onClick={() => setSub('suscripciones')}>
+        Suscripciones
       </button>
     </div>
   );
@@ -57,7 +61,19 @@ const PAY_REPEATS: { id: Repeat | null; label: string }[] = [
 
 const isMonthly = (t: Todo) => t.repeat === 'mensual' || t.repeat === 'quincenal' || t.repeat === 'semanal';
 
-export function Anuales({ store, state, ctx, tabs }: { store: Store; state: StoreState; ctx: Ctx; tabs: React.ReactNode }) {
+export function Anuales({
+  store,
+  state,
+  ctx,
+  tabs,
+  view = 'anuales',
+}: {
+  store: Store;
+  state: StoreState;
+  ctx: Ctx;
+  tabs: React.ReactNode;
+  view?: 'anuales' | 'suscripciones';
+}) {
   const { data } = state;
   const today = isoDate(new Date());
   const list = payments(data.todos, today);
@@ -74,7 +90,7 @@ export function Anuales({ store, state, ctx, tabs }: { store: Store; state: Stor
   const [paying, setPaying] = useState<Todo | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
-  function newPayment(sub = false): Todo {
+  function newPayment(sub = false, due: string | null = null): Todo {
     const now = ctx.now();
     return {
       id: ctx.newId(),
@@ -82,7 +98,7 @@ export function Anuales({ store, state, ctx, tabs }: { store: Store; state: Stor
       list: 'pagos',
       text: '',
       note: null,
-      due: null,
+      due,
       repeat: 'mensual',
       tags: sub ? [SUB_TAG] : [],
       done: false,
@@ -99,112 +115,118 @@ export function Anuales({ store, state, ctx, tabs }: { store: Store; state: Stor
 
   return (
     <div className="screen">
-      <header className="band">
-        <div>
-          <div className="band-kicker">
-            Finanzas · gastos fijos
-            {total > 0 ? ` · ${fmtEuro(total)} al año` : ''}
-          </div>
-          <h1 style={{ fontSize: 26 }}>{total > 0 ? `${fmtEuro(month)} al mes` : 'Gastos fijos'}</h1>
-        </div>
-        {tabs}
-        <div className="menu-actions">
-          <button className="add-big" onClick={() => setEditing(newPayment())}>
-            + Gasto fijo
-          </button>
-          <button className="add-big" onClick={() => setEditing(newPayment(true))}>
-            + Suscripción
-          </button>
-        </div>
-      </header>
+      {view === 'suscripciones' ? (
+        <SubsCalendar todos={data.todos} today={today} tabs={tabs} edit={setEditing} add={(due) => setEditing(newPayment(true, due))} />
+      ) : (
+        <>
+          <header className="band">
+            <div>
+              <div className="band-kicker">
+                Finanzas · gastos fijos
+                {total > 0 ? ` · ${fmtEuro(total)} al año` : ''}
+              </div>
+              <h1 style={{ fontSize: 26 }}>{total > 0 ? `${fmtEuro(month)} al mes` : 'Gastos fijos'}</h1>
+            </div>
+            {tabs}
+            <div className="menu-actions">
+              <button className="add-big" onClick={() => setEditing(newPayment())}>
+                + Gasto fijo
+              </button>
+              <button className="add-big" onClick={() => setEditing(newPayment(true))}>
+                + Suscripción
+              </button>
+            </div>
+          </header>
 
-      <div className="scroll">
-        {list.length === 0 ? (
-          <div className="empty">
-            <strong>Sin gastos fijos todavía</strong>
-            Apunta lo que pagáis cada mes (hipoteca, luz, guardería), las suscripciones (Netflix, Spotify…) y cada año (IBI, seguros, ITV) con su importe. Lo
-            domiciliado se cobra solo; lo que hay que pagar a mano sale en Hoy una semana antes y os avisa al móvil.
+          <div className="scroll">
+            {list.length === 0 ? (
+              <div className="empty">
+                <strong>Sin gastos fijos todavía</strong>
+                Apunta lo que pagáis cada mes (hipoteca, luz, guardería), las suscripciones (Netflix, Spotify…) y cada año (IBI, seguros, ITV) con su importe. Lo
+                domiciliado se cobra solo; lo que hay que pagar a mano sale en Hoy una semana antes y os avisa al móvil.
+              </div>
+            ) : (
+              <>
+                {groups.map((g) => (
+                  <section className="group" key={g.title}>
+                    <div className="section-head">
+                      <span className="small" style={{ fontWeight: 700 }}>
+                        {g.title}
+                      </span>
+                      {g.extra && <span className="small">{g.extra}</span>}
+                    </div>
+                    <ul className="card">
+                      {g.rows.map((t) => {
+                        const due = effectiveDue(t, today);
+                        const d = t.autopay ? null : dueLabel(due, today);
+                        const rep = PAY_REPEATS.find((r) => r.id === t.repeat)?.label ?? 'Una vez';
+                        const last = lastDone(t);
+                        const trial = isTrial(t);
+                        const soon = !t.autopay && !!t.due && dueToday([t], today).length > 0;
+                        const who = isSub(t) ? subUser(t) : null;
+                        const payer = isSub(t) ? subPayer(t) : null;
+                        return (
+                          <li key={t.id}>
+                            <div className="row">
+                              <button className="row-main" onClick={() => setEditing(t)} aria-label={`Editar ${t.text}`}>
+                                <span className="ledger-icon">{isSub(t) ? '▶' : '€'}</span>
+                                <span className="row-text">
+                                  <span className="row-name">{t.text}</span>
+                                  <span className="row-meta">
+                                    {trial ? (
+                                      `Prueba gratis hasta ${due ? fmtDay(due, due.slice(0, 4) !== today.slice(0, 4)) : '—'}${payer ? ` · paga ${payer}` : ''}`
+                                    ) : (
+                                      <>
+                                        {rep}
+                                        {payer ? ` · paga ${payer}` : ''}
+                                        {who && who !== 'Todos' ? ` · usa ${who}` : ''}
+                                        {t.autopay && !isSub(t) ? ' · domiciliado' : ''}
+                                        {due
+                                          ? ` · ${t.autopay ? 'próximo ' : ''}${fmtDay(due, due.slice(0, 4) !== today.slice(0, 4))}`
+                                          : isSub(t)
+                                            ? ' · fecha por confirmar'
+                                            : ' · sin fecha'}
+                                        {!t.autopay && last ? ` · pagado ${fmtDay(last)}` : ''}
+                                      </>
+                                    )}
+                                  </span>
+                                </span>
+                                <span style={{ textAlign: 'right' }}>
+                                  <span style={{ fontWeight: 700, display: 'block' }}>{t.amount != null ? fmtEuro(t.amount) : '—'}</span>
+                                  {d && <span className={`due ${d.tone}`}>{d.text}</span>}
+                                </span>
+                              </button>
+                              {soon && !trial && (
+                                <button className="secondary" style={{ height: 36, padding: '0 12px', width: 'auto', marginRight: 8 }} onClick={() => setPaying(t)}>
+                                  Pagado
+                                </button>
+                              )}
+                              {soon && trial && (
+                                <button
+                                  className="secondary"
+                                  style={{ height: 36, padding: '0 12px', width: 'auto', marginRight: 8 }}
+                                  onClick={() => setEditing(t)}
+                                >
+                                  Decidir
+                                </button>
+                              )}
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </section>
+                ))}
+              </>
+            )}
+            {list.length > 0 && (
+              <p className="small">
+                Lo domiciliado avanza solo de fecha. Lo que se paga a mano sale en Hoy {PAY_NOTICE_DAYS} días antes y se queda hasta marcarlo como pagado.
+              </p>
+            )}
           </div>
-        ) : (
-          <>
-            {groups.map((g) => (
-              <section className="group" key={g.title}>
-                <div className="section-head">
-                  <span className="small" style={{ fontWeight: 700 }}>
-                    {g.title}
-                  </span>
-                  {g.extra && <span className="small">{g.extra}</span>}
-                </div>
-                <ul className="card">
-                  {g.rows.map((t) => {
-                    const due = effectiveDue(t, today);
-                    const d = t.autopay ? null : dueLabel(due, today);
-                    const rep = PAY_REPEATS.find((r) => r.id === t.repeat)?.label ?? 'Una vez';
-                    const last = lastDone(t);
-                    const trial = isTrial(t);
-                    const soon = !t.autopay && !!t.due && dueToday([t], today).length > 0;
-                    const who = isSub(t) ? subUser(t) : null;
-                    const payer = isSub(t) ? subPayer(t) : null;
-                    return (
-                      <li key={t.id}>
-                        <div className="row">
-                          <button className="row-main" onClick={() => setEditing(t)} aria-label={`Editar ${t.text}`}>
-                            <span className="ledger-icon">{isSub(t) ? '▶' : '€'}</span>
-                            <span className="row-text">
-                              <span className="row-name">{t.text}</span>
-                              <span className="row-meta">
-                                {trial ? (
-                                  `Prueba gratis hasta ${due ? fmtDay(due, due.slice(0, 4) !== today.slice(0, 4)) : '—'}${payer ? ` · paga ${payer}` : ''}`
-                                ) : (
-                                  <>
-                                    {rep}
-                                    {payer ? ` · paga ${payer}` : ''}
-                                    {who && who !== 'Todos' ? ` · usa ${who}` : ''}
-                                    {t.autopay && !isSub(t) ? ' · domiciliado' : ''}
-                                    {due
-                                      ? ` · ${t.autopay ? 'próximo ' : ''}${fmtDay(due, due.slice(0, 4) !== today.slice(0, 4))}`
-                                      : isSub(t)
-                                        ? ' · fecha por confirmar'
-                                        : ' · sin fecha'}
-                                    {!t.autopay && last ? ` · pagado ${fmtDay(last)}` : ''}
-                                  </>
-                                )}
-                              </span>
-                            </span>
-                            <span style={{ textAlign: 'right' }}>
-                              <span style={{ fontWeight: 700, display: 'block' }}>{t.amount != null ? fmtEuro(t.amount) : '—'}</span>
-                              {d && <span className={`due ${d.tone}`}>{d.text}</span>}
-                            </span>
-                          </button>
-                          {soon && !trial && (
-                            <button className="secondary" style={{ height: 36, padding: '0 12px', width: 'auto', marginRight: 8 }} onClick={() => setPaying(t)}>
-                              Pagado
-                            </button>
-                          )}
-                          {soon && trial && (
-                            <button
-                              className="secondary"
-                              style={{ height: 36, padding: '0 12px', width: 'auto', marginRight: 8 }}
-                              onClick={() => setEditing(t)}
-                            >
-                              Decidir
-                            </button>
-                          )}
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-            ))}
-          </>
-        )}
-        {list.length > 0 && (
-          <p className="small">
-            Lo domiciliado avanza solo de fecha. Lo que se paga a mano sale en Hoy {PAY_NOTICE_DAYS} días antes y se queda hasta marcarlo como pagado.
-          </p>
-        )}
-      </div>
+        </>
+      )}
 
       {editing && (
         <PaymentSheet

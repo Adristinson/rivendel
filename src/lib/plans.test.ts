@@ -127,3 +127,37 @@ describe('ocio', () => {
     expect(sortOcio([v, base, s, other]).map((t) => t.text + stateOf(t))).toEqual(['Duneviendo', 'Blueypendiente', 'Dunependiente', 'Dunevista']);
   });
 });
+
+import { chargesInMonth, monthGrid, remaining, shiftMonth } from './todos';
+describe('calendario de suscripciones', () => {
+  const sub = (p: Partial<Todo>) => pago({ autopay: true, tags: ['suscripcion'], ...p });
+  it('reparte los cargos por mes y suma solo lo que falta', () => {
+    const nf = sub({ text: 'Netflix', due: '2026-11-10', amount: 13.99 });
+    const sp = sub({ text: 'Spotify', due: '2026-12-29', amount: 10.99 });
+    const anual = sub({ text: 'Filmin', due: '2027-01-05', amount: 84, repeat: 'anual' });
+    const prueba = sub({ text: 'DAZN', due: '2026-12-30', amount: 29.99, autopay: false, tags: ['suscripcion', 'prueba'] });
+    const luz = pago({ text: 'Luz', due: '2026-12-28', amount: 60 });
+    const all = [nf, sp, anual, prueba, luz, sub({ text: 'Sin fecha' })];
+    const dic = chargesInMonth(all, '2026-12', '2026-12-27');
+    expect(dic.map((c) => [c.todo.text, c.date, c.past])).toEqual([
+      ['Netflix', '2026-12-10', true],
+      ['Spotify', '2026-12-29', false],
+      ['DAZN', '2026-12-30', false],
+    ]);
+    expect(remaining(dic)).toBe(10.99);
+    expect(remaining(chargesInMonth(all, '2027-01', '2026-12-27'))).toBe(108.98);
+    expect(chargesInMonth(all, '2027-02', '2026-12-27').length).toBe(2);
+  });
+  it('el día 31 no se pierde al pasar por febrero', () => {
+    const t = sub({ due: '2027-01-31' });
+    expect(['2027-02', '2027-03'].map((m) => chargesInMonth([t], m, '2027-01-01')[0].date)).toEqual(['2027-02-28', '2027-03-31']);
+    expect(effectiveDue(t, '2027-03-05')).toBe('2027-03-31');
+  });
+  it('la rejilla empieza en lunes', () => {
+    const g = monthGrid('2026-12');
+    expect(g[0]).toBe(null);
+    expect(g[1]).toBe('2026-12-01');
+    expect(g.length).toBe(35);
+    expect(shiftMonth('2026-12', 1)).toBe('2027-01');
+  });
+});
