@@ -197,8 +197,8 @@ function Home_({ membership, userId }: { membership: Membership; userId: string 
               <Comida key={sub} store={store} state={state} ctx={ctx} sub={sub} setSub={setSub} />
             ))}
           {tab === 'finanzas' &&
-            (fsub === 'anuales' || fsub === 'suscripciones' ? (
-              <Anuales store={store} state={state} ctx={ctx} tabs={finTabs} view={fsub} />
+            (fsub === 'anuales' ? (
+              <Anuales store={store} state={state} ctx={ctx} tabs={finTabs} />
             ) : (
               <Cuentas store={store} state={state} ctx={ctx} tabs={finTabs} />
             ))}

@@ -183,21 +183,11 @@ export function perYear(t: Todo): number {
   return (t.amount ?? 0) * (t.repeat ? PER_YEAR[t.repeat] : 1);
 }
 
-/** Fecha del cargo número n contando desde la primera. Parte siempre del día original: el 31 vuelve al 31 después de febrero. */
-function chargeDate(from: string, repeat: Repeat, n: number): string {
-  if (repeat === 'semanal' || repeat === 'quincenal') {
-    const d = parseDate(from);
-    d.setDate(d.getDate() + n * (repeat === 'semanal' ? 7 : 14));
-    return isoDate(d);
-  }
-  return addMonths(from, n * (MONTHS[repeat] ?? 1));
-}
-
 /** Los domiciliados se cobran solos: su próxima fecha avanza sola cuando pasa. */
 export function effectiveDue(t: Todo, today: string): string | null {
   if (!t.due || !t.autopay || !t.repeat) return t.due;
   let d = t.due;
-  for (let i = 1; d < today && i < 600; i++) d = chargeDate(t.due, t.repeat, i);
+  for (let i = 0; d < today && i < 600; i++) d = nextDue(d, t.repeat);
   return d;
 }
 
@@ -265,50 +255,4 @@ export function setTrial(t: Todo, on: boolean): Todo {
 /** Coste al mes de las suscripciones que ya se cobran (las que están en prueba no cuentan). */
 export function subsMonthly(todos: Todo[]): number {
   return monthlyTotal(todos.filter((t) => isSub(t) && !isTrial(t)));
-}
-
-// Calendario de suscripciones ------------------------------------------------------
-
-export interface Charge {
-  todo: Todo;
-  date: string;
-  /** Ya cobrado: domiciliado con fecha pasada. */
-  past: boolean;
-  /** Fin de una prueba gratis: se enseña, pero no suma. */
-  trial: boolean;
-}
-
-export function shiftMonth(month: string, n: number): string {
-  return addMonths(`${month}-01`, n).slice(0, 7);
-}
-
-/** Cargos de suscripciones en un mes ("2026-12"). Solo desde la fecha apuntada: lo anterior no lo sabemos. */
-export function chargesInMonth(todos: Todo[], month: string, today: string): Charge[] {
-  const out: Charge[] = [];
-  for (const t of todos) {
-    if (t.list !== 'pagos' || t.done || !t.due || !isSub(t)) continue;
-    const trial = isTrial(t);
-    let d = t.due;
-    for (let i = 1; d.slice(0, 7) <= month && i < 3000; i++) {
-      if (d.slice(0, 7) === month) out.push({ todo: t, date: d, past: !!t.autopay && d < today, trial });
-      if (!t.repeat || trial) break;
-      d = chargeDate(t.due, t.repeat, i);
-    }
-  }
-  return out.sort((a, b) => a.date.localeCompare(b.date) || a.todo.text.localeCompare(b.todo.text, 'es'));
-}
-
-/** Lo que falta por cobrarse de una lista de cargos. */
-export function remaining(charges: Charge[]): number {
-  return Math.round(charges.filter((c) => !c.past && !c.trial).reduce((s, c) => s + (c.todo.amount ?? 0), 0) * 100) / 100;
-}
-
-/** Semanas de un mes, de lunes a domingo; null = hueco de otro mes. */
-export function monthGrid(month: string): (string | null)[] {
-  const first = parseDate(`${month}-01`);
-  const days = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
-  const cells: (string | null)[] = Array.from({ length: (first.getDay() + 6) % 7 }, () => null);
-  for (let i = 1; i <= days; i++) cells.push(`${month}-${String(i).padStart(2, '0')}`);
-  while (cells.length % 7) cells.push(null);
-  return cells;
 }
